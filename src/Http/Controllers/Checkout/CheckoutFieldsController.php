@@ -5,8 +5,15 @@ declare(strict_types=1);
 namespace MelhorEnvio\Http\Controllers\Checkout;
 
 use Automattic\WooCommerce\Blocks\Domain\Services\CheckoutFields;
+use MelhorEnvio\Services\Settings\IntegradorSettingsService;
 
 final class CheckoutFieldsController {
+
+	private IntegradorSettingsService $settingsService;
+
+	public function __construct( IntegradorSettingsService $settingsService ) {
+		$this->settingsService = $settingsService;
+	}
 
 	/**
 	 * Constants defined by known third-party plugins that customize WooCommerce checkout fields.
@@ -68,6 +75,26 @@ final class CheckoutFieldsController {
 		return false;
 	}
 
+	private function documentType(): string {
+		return $this->settingsService->getCheckoutSettings()['document_type'];
+	}
+
+	/**
+	 * Em cpf_only/cnpj_only o select de tipo de pessoa não existe no checkout, então o tipo
+	 * vem do modo e não do $_POST.
+	 */
+	private function personTypeForDocumentType( string $documentType ): ?string {
+		if ( $documentType === IntegradorSettingsService::DOCUMENT_TYPE_CPF_ONLY ) {
+			return '1';
+		}
+
+		if ( $documentType === IntegradorSettingsService::DOCUMENT_TYPE_CNPJ_ONLY ) {
+			return '2';
+		}
+
+		return null;
+	}
+
 	public function addDocumentFields( array $fields ): array {
 		if ( $this->externalPluginActive() ) {
 			return $fields;
@@ -77,43 +104,53 @@ final class CheckoutFieldsController {
 			$fields['billing']['billing_phone']['required'] = true;
 		}
 
+		$documentType = $this->documentType();
+
 		// Fora da submissão o $_POST ainda não tem o tipo escolhido - assume '1' (CPF, opção
 		// padrão do select) pra decidir qual dos dois já nasce marcado como obrigatório. Na
 		// submissão real (validate_posted_data), esse filtro roda de novo já com o tipo
 		// escolhido no $_POST, então o campo certo (e só ele) é o exigido pelo WooCommerce.
-		$personType = sanitize_text_field( wp_unslash( $_POST['billing_persontype'] ?? '1' ) );
+		// Em cpf_only/cnpj_only só existe um campo, sempre obrigatório.
+		$personType = $this->personTypeForDocumentType( $documentType )
+			?? sanitize_text_field( wp_unslash( $_POST['billing_persontype'] ?? '1' ) );
 
-		$fields['billing']['billing_persontype'] = [
-			'label'    => __( 'Tipo de pessoa', 'melhor-envio-cotacao' ),
-			'type'     => 'select',
-			'options'  => [
-				'1' => __( 'Pessoa física (CPF)', 'melhor-envio-cotacao' ),
-				'2' => __( 'Pessoa jurídica (CNPJ)', 'melhor-envio-cotacao' ),
-			],
-			'required' => true,
-			'class'    => [ 'form-row-wide' ],
-			'priority' => 31,
-		];
+		if ( $documentType === IntegradorSettingsService::DOCUMENT_TYPE_BOTH ) {
+			$fields['billing']['billing_persontype'] = [
+				'label'    => __( 'Tipo de pessoa', 'melhor-envio-cotacao' ),
+				'type'     => 'select',
+				'options'  => [
+					'1' => __( 'Pessoa física (CPF)', 'melhor-envio-cotacao' ),
+					'2' => __( 'Pessoa jurídica (CNPJ)', 'melhor-envio-cotacao' ),
+				],
+				'required' => true,
+				'class'    => [ 'form-row-wide' ],
+				'priority' => 31,
+			];
+		}
 
-		$fields['billing']['billing_cpf'] = [
-			'label'       => __( 'CPF', 'melhor-envio-cotacao' ),
-			'type'        => 'text',
-			'required'    => $personType !== '2',
-			'class'       => [ 'form-row-wide', 'me-doc-cpf' ],
-			'placeholder' => '000.000.000-00',
-			'maxlength'   => 14,
-			'priority'    => 32,
-		];
+		if ( $documentType !== IntegradorSettingsService::DOCUMENT_TYPE_CNPJ_ONLY ) {
+			$fields['billing']['billing_cpf'] = [
+				'label'       => __( 'CPF', 'melhor-envio-cotacao' ),
+				'type'        => 'text',
+				'required'    => $personType !== '2',
+				'class'       => [ 'form-row-wide', 'me-doc-cpf' ],
+				'placeholder' => '000.000.000-00',
+				'maxlength'   => 14,
+				'priority'    => 32,
+			];
+		}
 
-		$fields['billing']['billing_cnpj'] = [
-			'label'       => __( 'CNPJ', 'melhor-envio-cotacao' ),
-			'type'        => 'text',
-			'required'    => $personType === '2',
-			'class'       => [ 'form-row-wide', 'me-doc-cnpj' ],
-			'placeholder' => 'AB.CDE.FGH/IJKL-12',
-			'maxlength'   => 18,
-			'priority'    => 33,
-		];
+		if ( $documentType !== IntegradorSettingsService::DOCUMENT_TYPE_CPF_ONLY ) {
+			$fields['billing']['billing_cnpj'] = [
+				'label'       => __( 'CNPJ', 'melhor-envio-cotacao' ),
+				'type'        => 'text',
+				'required'    => $personType === '2',
+				'class'       => [ 'form-row-wide', 'me-doc-cnpj' ],
+				'placeholder' => 'AB.CDE.FGH/IJKL-12',
+				'maxlength'   => 18,
+				'priority'    => 33,
+			];
+		}
 
 		return $fields;
 	}
@@ -128,11 +165,13 @@ final class CheckoutFieldsController {
 			return $fields;
 		}
 
+		$checkout = $this->settingsService->getCheckoutSettings();
+
 		foreach ( [ 'billing', 'shipping' ] as $group ) {
 			$fields[ $group ][ $group . '_number' ] = [
 				'label'       => __( 'Número', 'melhor-envio-cotacao' ),
 				'type'        => 'text',
-				'required'    => true,
+				'required'    => $checkout['require_number'],
 				'class'       => [ 'form-row-wide' ],
 				'placeholder' => __( 'Ex: 123', 'melhor-envio-cotacao' ),
 				'priority'    => 55,
@@ -141,7 +180,7 @@ final class CheckoutFieldsController {
 			$fields[ $group ][ $group . '_neighborhood' ] = [
 				'label'       => __( 'Bairro', 'melhor-envio-cotacao' ),
 				'type'        => 'text',
-				'required'    => true,
+				'required'    => $checkout['require_neighborhood'],
 				'class'       => [ 'form-row-wide' ],
 				'placeholder' => __( 'Digite o nome do bairro', 'melhor-envio-cotacao' ),
 				'priority'    => 69,
@@ -156,7 +195,8 @@ final class CheckoutFieldsController {
 			return;
 		}
 
-		$personType = sanitize_text_field( wp_unslash( $_POST['billing_persontype'] ?? '1' ) );
+		$personType = $this->personTypeForDocumentType( $this->documentType() )
+			?? sanitize_text_field( wp_unslash( $_POST['billing_persontype'] ?? '1' ) );
 		$cpf        = preg_replace( '/\D/', '', sanitize_text_field( wp_unslash( $_POST['billing_cpf'] ?? '' ) ) );
 		$cnpj       = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', sanitize_text_field( wp_unslash( $_POST['billing_cnpj'] ?? '' ) ) ) );
 
@@ -232,7 +272,17 @@ final class CheckoutFieldsController {
 			return;
 		}
 
-		foreach ( [ 'billing_persontype', 'billing_cpf', 'billing_cnpj' ] as $field ) {
+		$personType = $this->personTypeForDocumentType( $this->documentType() );
+
+		if ( $personType === null && isset( $_POST['billing_persontype'] ) ) {
+			$personType = sanitize_text_field( wp_unslash( $_POST['billing_persontype'] ) );
+		}
+
+		if ( $personType !== null ) {
+			$order->update_meta_data( '_billing_persontype', $personType );
+		}
+
+		foreach ( [ 'billing_cpf', 'billing_cnpj' ] as $field ) {
 			if ( isset( $_POST[ $field ] ) ) {
 				$order->update_meta_data( '_' . $field, sanitize_text_field( wp_unslash( $_POST[ $field ] ) ) );
 			}
@@ -255,22 +305,35 @@ final class CheckoutFieldsController {
 			return;
 		}
 
+		$documentType = $this->documentType();
+
+		if ( $documentType === IntegradorSettingsService::DOCUMENT_TYPE_CPF_ONLY ) {
+			$label     = __( 'CPF', 'melhor-envio-cotacao' );
+			$maxLength = 14;
+		} elseif ( $documentType === IntegradorSettingsService::DOCUMENT_TYPE_CNPJ_ONLY ) {
+			$label     = __( 'CNPJ', 'melhor-envio-cotacao' );
+			$maxLength = 18;
+		} else {
+			$label     = __( 'CPF / CNPJ', 'melhor-envio-cotacao' );
+			$maxLength = 18;
+		}
+
 		woocommerce_register_additional_checkout_field( [
 			'id'                => self::DOCUMENT_FIELD_ID,
-			'label'             => __( 'CPF / CNPJ', 'melhor-envio-cotacao' ),
+			'label'             => $label,
 			'location'          => 'address',
 			'type'              => 'text',
 			'required'          => true,
 			'attributes'        => [
 				'autocomplete'   => 'off',
 				'autocapitalize' => 'characters',
-				'maxLength'      => 18,
+				'maxLength'      => $maxLength,
 			],
 			'sanitize_callback' => function ( $value ) {
 				return strtoupper( preg_replace( '/[^0-9A-Za-z]/', '', (string) $value ) );
 			},
-			'validate_callback' => function ( $value ) {
-				return $this->validateDocumentField( (string) $value );
+			'validate_callback' => function ( $value ) use ( $documentType ) {
+				return $this->validateDocumentField( (string) $value, $documentType );
 			},
 		] );
 	}
@@ -283,12 +346,14 @@ final class CheckoutFieldsController {
 			return;
 		}
 
+		$checkout = $this->settingsService->getCheckoutSettings();
+
 		woocommerce_register_additional_checkout_field( [
 			'id'       => self::NUMBER_FIELD_ID,
 			'label'    => __( 'Número', 'melhor-envio-cotacao' ),
 			'location' => 'address',
 			'type'     => 'text',
-			'required' => true,
+			'required' => $checkout['require_number'],
 		] );
 
 		woocommerce_register_additional_checkout_field( [
@@ -296,11 +361,31 @@ final class CheckoutFieldsController {
 			'label'    => __( 'Bairro', 'melhor-envio-cotacao' ),
 			'location' => 'address',
 			'type'     => 'text',
-			'required' => true,
+			'required' => $checkout['require_neighborhood'],
 		] );
 	}
 
-	private function validateDocumentField( string $value ): ?\WP_Error {
+	private function validateDocumentField( string $value, string $documentType ): ?\WP_Error {
+		if ( $documentType === IntegradorSettingsService::DOCUMENT_TYPE_CPF_ONLY ) {
+			if ( $value === '' ) {
+				return new \WP_Error( 'melhor_envio_document_required', __( 'Informe um CPF.', 'melhor-envio-cotacao' ) );
+			}
+
+			return $this->isValidCpf( $value )
+				? null
+				: new \WP_Error( 'melhor_envio_document_invalid', __( 'CPF inválido.', 'melhor-envio-cotacao' ) );
+		}
+
+		if ( $documentType === IntegradorSettingsService::DOCUMENT_TYPE_CNPJ_ONLY ) {
+			if ( $value === '' ) {
+				return new \WP_Error( 'melhor_envio_document_required', __( 'Informe um CNPJ.', 'melhor-envio-cotacao' ) );
+			}
+
+			return $this->isValidCnpj( $value )
+				? null
+				: new \WP_Error( 'melhor_envio_document_invalid', __( 'CNPJ inválido.', 'melhor-envio-cotacao' ) );
+		}
+
 		if ( $value === '' ) {
 			return new \WP_Error( 'melhor_envio_document_required', __( 'Informe um CPF ou CNPJ.', 'melhor-envio-cotacao' ) );
 		}
@@ -390,6 +475,13 @@ final class CheckoutFieldsController {
 			true
 		);
 
+		// A máscara do campo de documento depende do modo (CPF, CNPJ ou os dois).
+		wp_add_inline_script(
+			'me-checkout-blocks',
+			'window.meCheckoutBlocks = ' . wp_json_encode( [ 'documentType' => $this->documentType() ] ) . ';',
+			'before'
+		);
+
 		wp_enqueue_style(
 			'me-checkout-blocks',
 			MELHORENVIO_URL . '/assets/css/me-checkout-blocks.css',
@@ -424,6 +516,9 @@ final class CheckoutFieldsController {
         );
     }
     function meToggleDocs() {
+        // Sem o select (configuração cpf_only/cnpj_only) só existe um campo de documento,
+        // já obrigatório pelo PHP - não há o que alternar.
+        if (!$('#billing_persontype').length) return;
         var t       = $('#billing_persontype').val();
         var isCnpj  = t === '2';
         var $cpf    = $('#billing_cpf');
