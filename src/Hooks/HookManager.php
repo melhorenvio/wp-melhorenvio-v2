@@ -7,6 +7,7 @@ namespace MelhorEnvio\Hooks;
 use MelhorEnvio\Core\Container;
 use MelhorEnvio\Http\Controllers\Admin\AdminMenuController;
 use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
+use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportNoticeController;
 use MelhorEnvio\Http\Controllers\Order\OrderInvoiceKeyMetaBoxController;
@@ -24,6 +25,7 @@ use MelhorEnvio\Http\Controllers\Settings\GetSettingsController;
 use MelhorEnvio\Http\Controllers\Settings\SaveSettingsController;
 use MelhorEnvio\Services\Order\ForceImportService;
 use MelhorEnvio\Services\Order\OrderMetaPersister;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
 use MelhorEnvio\Services\Shipping\MelhorEnvioShippingService;
 use MelhorEnvio\Services\Webhook\MelhorIntegradorWebhookService;
 
@@ -41,6 +43,12 @@ final class HookManager {
 
 		$modeNotice = $this->container->get( ModeNoticeController::class );
 		$modeNotice->register();
+
+		$quotationTokenNotice = $this->container->get( QuotationTokenNoticeController::class );
+		$quotationTokenNotice->register();
+
+		$quotationTokenRenewal = $this->container->get( QuotationTokenRenewalScheduler::class );
+		$quotationTokenRenewal->register();
 
 		$saveSecretEndpoint = $this->container->get( SaveSecretController::class );
 		$saveSecretEndpoint->register();

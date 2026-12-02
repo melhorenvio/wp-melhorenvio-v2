@@ -6,23 +6,29 @@ namespace MelhorEnvio\Tests\Unit\Services\Quotation;
 
 use Brain\Monkey\Functions;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
+use MelhorEnvio\Tests\Concerns\InMemoryOptions;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
 use WP_Error;
 
 final class MelhorEnvioApiClientServiceTest extends TestCase {
 
+	use InMemoryOptions;
+
 	private const TOKEN_OPTION   = 'melhor_envio_integrador_quotation_token';
 	private const API_URL_OPTION = 'melhor_envio_integrador_me_api_url';
 	private const LOG_CONTEXT    = array( 'source' => 'melhor-envio-cotacao' );
+	private const QUOTATION_URL  = 'https://melhorenvio.com.br/api/v2/me/shipment/calculate';
+	private const RENEWAL_URL    = 'https://woocommerceenvios.com/api/wordpress/v1/quotation-token';
 
 	private MelhorEnvioApiClientService $service;
 
 	/** @var \Mockery\MockInterface */
 	private $logger;
 
-	/** @var array<string, mixed> */
-	private array $options = array();
+	/** @var array<int, array{url: string, args: array}> */
+	private array $requests = array();
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -32,13 +38,9 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 		$this->logger->allows( 'debug' );
 
 		$this->options = array( self::TOKEN_OPTION => 'token-123' );
+		$this->fakeOptionsAndTransients();
 
 		Functions\when( 'wc_get_logger' )->justReturn( $this->logger );
-		Functions\when( 'get_option' )->alias(
-			function ( $name, $default = false ) {
-				return array_key_exists( $name, $this->options ) ? $this->options[ $name ] : $default;
-			}
-		);
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Functions\when( 'is_wp_error' )->alias(
 			static function ( $thing ): bool {
@@ -53,6 +55,11 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 		Functions\when( 'wp_remote_retrieve_body' )->alias(
 			static function ( $response ): string {
 				return $response['body'] ?? '';
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_header' )->alias(
+			static function ( $response, $header ) {
+				return $response['headers'][ $header ] ?? '';
 			}
 		);
 	}
@@ -255,6 +262,131 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 			'html'      => array( '<html>Bad gateway</html>' ),
 			'scalar'    => array( '"ok"' ),
 			'empty'     => array( '' ),
+		);
+	}
+
+	public function test_renews_rejected_token_and_retries_quotation_once(): void {
+		$this->givenIntegradorConnected();
+		$service = array(
+			'id'    => 1,
+			'name'  => 'PAC',
+			'price' => '20.50',
+		);
+		$this->givenResponses(
+			$this->quotationResponse( 401, '{"message":"Unauthenticated."}' ),
+			$this->renewalResponse( 200, array( 'data' => array( 'quotation_token' => 'token-456', 'expires_at' => null ) ) ),
+			$this->quotationResponse( 200, (string) json_encode( array( $service ) ) )
+		);
+
+		$quotations = $this->service->getQuotations( '01001000', '20040002', $this->items() );
+
+		self::assertSame( array( $service ), array_values( $quotations ) );
+		self::assertSame( array( self::QUOTATION_URL, self::RENEWAL_URL, self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
+		self::assertSame( 'Bearer token-123', $this->requests[0]['args']['headers']['Authorization'] );
+		self::assertSame( 5, $this->requests[1]['args']['timeout'] );
+		self::assertSame( 'Bearer token-456', $this->requests[2]['args']['headers']['Authorization'] );
+		self::assertSame( $this->requests[0]['args']['body'], $this->requests[2]['args']['body'] );
+		self::assertSame( 'token-456', $this->options[ self::TOKEN_OPTION ] );
+	}
+
+	public function test_returns_empty_without_second_renewal_when_renewed_token_is_also_rejected(): void {
+		$this->givenIntegradorConnected();
+		$this->givenResponses(
+			$this->quotationResponse( 401, '{"message":"Unauthenticated."}' ),
+			$this->renewalResponse( 200, array( 'data' => array( 'quotation_token' => 'token-456', 'expires_at' => null ) ) ),
+			$this->quotationResponse( 401, '{"message":"Unauthenticated."}' )
+		);
+
+		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
+		self::assertSame( array( self::QUOTATION_URL, self::RENEWAL_URL, self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
+	}
+
+	/**
+	 * @dataProvider failedRenewals
+	 *
+	 * @param array|WP_Error $renewal
+	 */
+	public function test_returns_empty_without_retry_when_renewal_fails( $renewal ): void {
+		$this->givenIntegradorConnected();
+		$this->givenResponses( $this->quotationResponse( 401, '{"message":"Unauthenticated."}' ), $renewal );
+
+		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
+		self::assertSame( array( self::QUOTATION_URL, self::RENEWAL_URL ), array_column( $this->requests, 'url' ) );
+	}
+
+	public function failedRenewals(): array {
+		return array(
+			'integrador unavailable'    => array( $this->renewalResponse( 503, array( 'error' => array( 'message' => 'E-TWQ-0090' ) ) ) ),
+			'secret rejected'           => array( $this->renewalResponse( 401, array( 'error' => array( 'message' => 'E-TWQ-0087' ) ) ) ),
+			'same token as rejected'    => array( $this->renewalResponse( 200, array( 'data' => array( 'quotation_token' => 'token-123', 'expires_at' => null ) ) ) ),
+			'transport error'           => array( new WP_Error( 'http_request_failed', 'cURL error 28' ) ),
+		);
+	}
+
+	public function test_returns_empty_without_calling_integrador_while_another_renewal_runs(): void {
+		$this->givenIntegradorConnected();
+		$this->transients[ QuotationTokenStore::LOCK_TRANSIENT ] = 1;
+		$this->givenResponses( $this->quotationResponse( 401, '{"message":"Unauthenticated."}' ) );
+
+		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
+		self::assertSame( array( self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
+	}
+
+	public function test_does_not_renew_on_other_errors(): void {
+		$this->givenIntegradorConnected();
+		$this->givenResponses( $this->quotationResponse( 500, '{"message":"Server Error"}' ) );
+
+		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
+		self::assertSame( array( self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
+	}
+
+	public function test_does_not_renew_in_legacy_mode(): void {
+		$this->givenIntegradorConnected();
+		$this->options['melhor_envio_ui_mode'] = 'legacy';
+		$this->givenResponses( $this->quotationResponse( 401, '{"message":"Unauthenticated."}' ) );
+
+		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
+		self::assertSame( array( self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
+	}
+
+	private function givenIntegradorConnected(): void {
+		$this->options['melhor_envio_ui_mode']           = 'integrador';
+		$this->options['melhor_envio_integrador_secret'] = 'base64:c2VjcmV0';
+		$this->logger->allows( 'error' );
+		$this->logger->allows( 'log' );
+		Functions\when( 'wp_next_scheduled' )->justReturn( false );
+	}
+
+	/**
+	 * Responde às chamadas de wp_remote_post na ordem dada e registra URL e argumentos em $requests.
+	 *
+	 * @param array|WP_Error ...$responses
+	 */
+	private function givenResponses( ...$responses ): void {
+		Functions\when( 'wp_remote_post' )->alias(
+			function ( string $url, array $args ) use ( &$responses ) {
+				$this->requests[] = array(
+					'url'  => $url,
+					'args' => $args,
+				);
+
+				return array_shift( $responses );
+			}
+		);
+	}
+
+	private function quotationResponse( int $status, string $body ): array {
+		return array(
+			'response' => array( 'code' => $status ),
+			'body'     => $body,
+		);
+	}
+
+	private function renewalResponse( int $status, array $body ): array {
+		return array(
+			'response' => array( 'code' => $status ),
+			'headers'  => array(),
+			'body'     => (string) json_encode( $body ),
 		);
 	}
 

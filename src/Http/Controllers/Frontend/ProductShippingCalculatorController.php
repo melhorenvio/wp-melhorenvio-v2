@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MelhorEnvio\Http\Controllers\Frontend;
 
 use MelhorEnvio\Services\Admin\PluginModeService;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
 
 final class ProductShippingCalculatorController {
@@ -26,7 +27,7 @@ final class ProductShippingCalculatorController {
 			return;
 		}
 
-		if ( empty( get_option( 'melhor_envio_integrador_quotation_token' ) ) ) {
+		if ( empty( get_option( QuotationTokenStore::TOKEN_OPTION ) ) ) {
 			return;
 		}
 

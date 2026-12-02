@@ -72,6 +72,7 @@ use MelhorEnvio\Services\ListPluginsIncompatiblesService;
 use MelhorEnvio\Services\SessionNoticeService;
 use MelhorEnvio\Helpers\SessionHelper;
 use MelhorEnvio\Helpers\EscapeAllowedTags;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
 
 /**
  * Melhor_Envio_Plugin class
@@ -107,6 +108,8 @@ final class Melhor_Envio_Plugin
         $this->define_constants();
 
         register_activation_hook(__FILE__, array($this, 'activate'));
+
+        register_deactivation_hook(__FILE__, array(QuotationTokenRenewalScheduler::class, 'onPluginDeactivation'));
 
         add_action('plugins_loaded', array($this, 'init_plugin'), 9, false);
 

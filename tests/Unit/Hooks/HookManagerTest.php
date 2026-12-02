@@ -11,6 +11,7 @@ use MelhorEnvio\Core\Container;
 use MelhorEnvio\Hooks\HookManager;
 use MelhorEnvio\Http\Controllers\Admin\AdminMenuController;
 use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
+use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
@@ -26,6 +27,7 @@ use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Settings\GetSettingsController;
 use MelhorEnvio\Http\Controllers\Settings\SaveSettingsController;
 use MelhorEnvio\Services\Order\ForceImportService;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
 use MelhorEnvio\Services\Shipping\MelhorEnvioShippingService;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
@@ -41,6 +43,8 @@ final class HookManagerTest extends TestCase {
 	private const CONTROLLERS = array(
 		AdminMenuController::class,
 		ModeNoticeController::class,
+		QuotationTokenNoticeController::class,
+		QuotationTokenRenewalScheduler::class,
 		SaveSecretController::class,
 		QuotationTokenController::class,
 		DisconnectController::class,
