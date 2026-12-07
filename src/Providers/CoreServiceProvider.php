@@ -9,6 +9,7 @@ use MelhorEnvio\Database\Contracts\DatabaseInterface;
 use MelhorEnvio\Database\Repositories\WordPressDatabaseRepository;
 use MelhorEnvio\Http\Controllers\Admin\AdminMenuController;
 use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
+use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
@@ -18,6 +19,9 @@ use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Hooks\HookManager;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
 use MelhorEnvio\Services\Quotation\PostalCodeLocationClientService;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalService;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
@@ -65,7 +69,29 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			)
 		);
 		$this->container->singleton( ProductShippingCalculatorController::class, ProductShippingCalculatorController::class );
-		$this->container->singleton( MelhorEnvioApiClientService::class, MelhorEnvioApiClientService::class );
+		$this->container->singleton( QuotationTokenStore::class, QuotationTokenStore::class );
+		$this->container->singleton(
+			QuotationTokenRenewalService::class,
+			static fn( Container $container ) => new QuotationTokenRenewalService(
+				$container->get( SecretService::class ),
+				$container->get( QuotationTokenStore::class )
+			)
+		);
+		$this->container->singleton(
+			QuotationTokenRenewalScheduler::class,
+			static fn( Container $container ) => new QuotationTokenRenewalScheduler(
+				$container->get( QuotationTokenStore::class ),
+				$container->get( QuotationTokenRenewalService::class ),
+				$container->get( SecretService::class )
+			)
+		);
+		$this->container->singleton(
+			MelhorEnvioApiClientService::class,
+			static fn( Container $container ) => new MelhorEnvioApiClientService(
+				$container->get( QuotationTokenStore::class ),
+				$container->get( QuotationTokenRenewalService::class )
+			)
+		);
 		$this->container->singleton( PostalCodeLocationClientService::class, PostalCodeLocationClientService::class );
 		$this->container->singleton( ShippingZoneService::class, ShippingZoneService::class );
 		$this->container->singleton( MelhorIntegradorWebhookService::class, MelhorIntegradorWebhookService::class );
@@ -74,7 +100,7 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			QuotationTokenController::class,
 			static fn( Container $container ) => new QuotationTokenController(
 				$container->get( SecretService::class ),
-				$container->get( ShippingZoneService::class )
+				$container->get( QuotationTokenStore::class )
 			)
 		);
 		$this->container->singleton(
@@ -82,7 +108,9 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			static fn( Container $container ) => new DisconnectController(
 				$container->get( SecretService::class ),
 				$container->get( ShippingZoneService::class ),
-				$container->get( MelhorIntegradorWebhookService::class )
+				$container->get( MelhorIntegradorWebhookService::class ),
+				$container->get( QuotationTokenStore::class ),
+				$container->get( QuotationTokenRenewalScheduler::class )
 			)
 		);
 		$this->container->singleton(
@@ -92,6 +120,13 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			)
 		);
 		$this->container->singleton( ModeNoticeController::class, ModeNoticeController::class );
+		$this->container->singleton(
+			QuotationTokenNoticeController::class,
+			static fn( Container $container ) => new QuotationTokenNoticeController(
+				$container->get( QuotationTokenStore::class ),
+				$container->get( SecretService::class )
+			)
+		);
 		$this->container->singleton( NFeXmlUploadController::class, NFeXmlUploadController::class );
 		$this->container->singleton( AppOriginMismatchController::class, AppOriginMismatchController::class );
 		$this->container->singleton(
