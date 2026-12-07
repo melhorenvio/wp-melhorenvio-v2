@@ -317,10 +317,9 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 		self::assertSame( array( self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
 	}
 
-	public function test_retries_with_token_saved_by_another_request_while_renewal_is_blocked(): void {
+	public function test_retries_with_token_already_replaced_in_database_without_calling_integrador(): void {
 		$this->givenIntegradorConnected();
-		$this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] = time() + 300;
-		$this->writtenByAnotherRequest[ self::TOKEN_OPTION ]        = 'token-789';
+		$this->writtenByAnotherRequest[ self::TOKEN_OPTION ] = 'token-789';
 		$this->givenResponses(
 			$this->response( 401, '{"message":"Unauthenticated."}' ),
 			$this->response( 200, '[{"id":1,"name":"PAC","price":"20.50"}]' )
@@ -329,6 +328,31 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 		self::assertCount( 1, $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
 		self::assertSame( array( self::QUOTATION_URL, self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
 		self::assertSame( 'Bearer token-789', $this->requests[1]['args']['headers']['Authorization'] );
+	}
+
+	public function test_retries_with_token_saved_by_another_request_while_renewal_fails(): void {
+		$this->givenIntegradorConnected();
+		Functions\when( 'wp_remote_post' )->alias(
+			function ( string $url, array $args ) {
+				$this->requests[] = array(
+					'url'  => $url,
+					'args' => $args,
+				);
+
+				if ( $url === self::RENEWAL_URL ) {
+					$this->writtenByAnotherRequest[ self::TOKEN_OPTION ] = 'token-789';
+					return $this->response( 429, '{}', array( 'retry-after' => '60' ) );
+				}
+
+				return count( $this->requests ) === 1
+					? $this->response( 401, '{"message":"Unauthenticated."}' )
+					: $this->response( 200, '[{"id":1,"name":"PAC","price":"20.50"}]' );
+			}
+		);
+
+		self::assertCount( 1, $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
+		self::assertSame( array( self::QUOTATION_URL, self::RENEWAL_URL, self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
+		self::assertSame( 'Bearer token-789', $this->requests[2]['args']['headers']['Authorization'] );
 	}
 
 	public function test_does_not_renew_on_other_errors(): void {
