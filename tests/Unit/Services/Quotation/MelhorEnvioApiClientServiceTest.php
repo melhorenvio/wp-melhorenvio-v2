@@ -329,6 +329,20 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 		self::assertSame( array( self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
 	}
 
+	public function test_retries_with_token_saved_by_another_request_while_renewal_is_blocked(): void {
+		$this->givenIntegradorConnected();
+		$this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] = time() + 300;
+		$this->writtenByAnotherRequest[ self::TOKEN_OPTION ]        = 'token-789';
+		$this->givenResponses(
+			$this->quotationResponse( 401, '{"message":"Unauthenticated."}' ),
+			$this->quotationResponse( 200, '[{"id":1,"name":"PAC","price":"20.50"}]' )
+		);
+
+		self::assertCount( 1, $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
+		self::assertSame( array( self::QUOTATION_URL, self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
+		self::assertSame( 'Bearer token-789', $this->requests[1]['args']['headers']['Authorization'] );
+	}
+
 	public function test_does_not_renew_on_other_errors(): void {
 		$this->givenIntegradorConnected();
 		$this->givenResponses( $this->quotationResponse( 500, '{"message":"Server Error"}' ) );

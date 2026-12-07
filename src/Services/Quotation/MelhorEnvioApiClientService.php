@@ -95,7 +95,8 @@ final class MelhorEnvioApiClientService {
 	private function requestWithRenewedToken( string $rejectedToken, string $fromCep, string $toCep, array $items ): ?array {
 		$this->logger()->debug( 'Token de cotação recusado (HTTP 401); pedindo um novo ao Melhor Integrador.', self::LOG_CONTEXT );
 
-		$renewedToken = $this->tokenRenewal->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION );
+		$renewedToken = $this->tokenRenewal->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION )
+			?? QuotationTokenStore::readFresh( QuotationTokenStore::TOKEN_OPTION );
 
 		if ( $renewedToken === null || hash_equals( $rejectedToken, $renewedToken ) ) {
 			return null;
