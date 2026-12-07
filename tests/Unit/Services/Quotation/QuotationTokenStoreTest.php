@@ -133,6 +133,15 @@ final class QuotationTokenStoreTest extends TestCase {
 		self::assertSame( 1801396800, $this->store->expiresAt() );
 	}
 
+	public function test_save_without_rate_invalidation_keeps_cached_shipping_rates(): void {
+		$this->options[ QuotationTokenStore::TOKEN_OPTION ] = 'old-token';
+
+		$this->store->save( 'new-token', null, false );
+
+		self::assertSame( array(), \WC_Cache_Helper::$calls );
+		self::assertSame( 'new-token', $this->store->getToken() );
+	}
+
 	public function test_error_state_options_are_not_autoloaded(): void {
 		$this->store->markSecretRejected( 'base64:secret' );
 		$this->store->markNotLinked();

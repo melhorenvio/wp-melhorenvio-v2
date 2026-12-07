@@ -141,13 +141,23 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		);
 	}
 
-	public function test_success_invalidates_cached_shipping_rates(): void {
+	/**
+	 * @dataProvider cacheInvalidationByTrigger
+	 */
+	public function test_success_invalidates_cached_shipping_rates_only_on_quotation( string $trigger, array $expectedCalls ): void {
 		\WC_Cache_Helper::$calls = array();
 		Functions\when( 'wp_remote_post' )->justReturn( $this->issued( self::NEW_TOKEN, null ) );
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION );
+		$this->service->renew( $trigger );
 
-		self::assertSame( array( array( 'shipping', true ) ), \WC_Cache_Helper::$calls );
+		self::assertSame( $expectedCalls, \WC_Cache_Helper::$calls );
+	}
+
+	public function cacheInvalidationByTrigger(): array {
+		return array(
+			'quotation' => array( QuotationTokenRenewalService::TRIGGER_QUOTATION, array( array( 'shipping', true ) ) ),
+			'cron'      => array( QuotationTokenRenewalService::TRIGGER_CRON, array() ),
+		);
 	}
 
 	public function test_success_with_null_expires_at_uses_jwt_exp(): void {

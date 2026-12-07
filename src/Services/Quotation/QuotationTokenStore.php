@@ -26,7 +26,7 @@ final class QuotationTokenStore {
 		return is_string( $token ) && $token !== '' ? $token : null;
 	}
 
-	public function save( string $token, ?string $expiresAtIso ): void {
+	public function save( string $token, ?string $expiresAtIso, bool $invalidateRates = true ): void {
 		$previousToken = $this->getToken();
 
 		update_option( self::TOKEN_OPTION, $token );
@@ -39,7 +39,7 @@ final class QuotationTokenStore {
 			update_option( self::EXPIRES_AT_OPTION, $expiresAt );
 		}
 
-		if ( $previousToken !== $token ) {
+		if ( $invalidateRates && $previousToken !== $token ) {
 			self::invalidateShippingRates();
 		}
 	}
