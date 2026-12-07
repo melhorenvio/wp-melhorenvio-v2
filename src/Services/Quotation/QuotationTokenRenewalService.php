@@ -120,7 +120,7 @@ final class QuotationTokenRenewalService {
 			}
 
 			$this->tokenStore->blockUntil( $notLinked || $trigger === self::TRIGGER_CRON ? $untilNextRun : $now + HOUR_IN_SECONDS );
-			$this->log( 'error', 'Loja sem conta Melhor Envio vinculada ao renovar o token de cotação.', $trigger, $details );
+			$this->log( 'error', $notLinked ? 'Loja sem conta Melhor Envio vinculada ao renovar o token de cotação.' : 'Melhor Integrador recusou a renovação do token de cotação (409).', $trigger, $details );
 			return null;
 		}
 

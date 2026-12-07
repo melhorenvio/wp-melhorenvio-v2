@@ -245,6 +245,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		self::assertSame( QuotationTokenStore::STATE_STORE_NOT_LINKED, $this->options[ QuotationTokenStore::ERROR_STATE_OPTION ] );
 		self::assertSame( $nextRun, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 		self::assertSame( self::CURRENT_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
+		self::assertStringStartsWith( 'Loja sem conta Melhor Envio vinculada', $this->logs[0][1] );
 		self::assertStringContainsString( 'http_status=409 request_id=req-409', $this->logs[0][1] );
 	}
 
@@ -280,6 +281,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 
 		self::assertArrayNotHasKey( QuotationTokenStore::ERROR_STATE_OPTION, $this->options );
 		$this->assertBlockedFor( $expectedDelay, $before );
+		self::assertStringStartsWith( 'Melhor Integrador recusou a renovação do token de cotação (409).', $this->logs[0][1] );
 	}
 
 	public function conflictsWithoutLinkLoss(): array {
