@@ -152,7 +152,9 @@ final class QuotationTokenRenewalService {
 			return null;
 		}
 
-		$this->tokenStore->save( $token, is_string( $expiresAt ) ? $expiresAt : null, $trigger === self::TRIGGER_QUOTATION );
+		$invalidateRates = $trigger === self::TRIGGER_QUOTATION || $this->tokenStore->errorState() !== null || $this->tokenStore->blockedUntil() !== null;
+
+		$this->tokenStore->save( $token, is_string( $expiresAt ) ? $expiresAt : null, $invalidateRates );
 		$this->tokenStore->clearErrorState();
 		$this->log( 'info', 'Token de cotação renovado.', $trigger, $details );
 

@@ -125,21 +125,29 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider cacheInvalidationByTrigger
+	 * @dataProvider cacheInvalidationCases
 	 */
-	public function test_success_invalidates_cached_shipping_rates_only_on_quotation( string $trigger, array $expectedCalls ): void {
+	public function test_success_invalidates_cached_shipping_rates_on_quotation_or_after_failure( string $trigger, array $previousState, bool $invalidates ): void {
+		$this->options           = array_merge( $this->options, $previousState );
 		\WC_Cache_Helper::$calls = array();
 		Functions\when( 'wp_remote_post' )->justReturn( $this->issued( self::NEW_TOKEN, null ) );
 
 		$this->service->renew( $trigger );
 
-		self::assertSame( $expectedCalls, \WC_Cache_Helper::$calls );
+		self::assertSame( $invalidates ? array( array( 'shipping', true ) ) : array(), \WC_Cache_Helper::$calls );
 	}
 
-	public function cacheInvalidationByTrigger(): array {
+	public function cacheInvalidationCases(): array {
+		$notLinked = array(
+			QuotationTokenStore::ERROR_STATE_OPTION   => QuotationTokenStore::STATE_STORE_NOT_LINKED,
+			QuotationTokenStore::BLOCKED_UNTIL_OPTION => time() - 1,
+		);
+
 		return array(
-			'quotation' => array( QuotationTokenRenewalService::TRIGGER_QUOTATION, array( array( 'shipping', true ) ) ),
-			'cron'      => array( QuotationTokenRenewalService::TRIGGER_CRON, array() ),
+			'quotation'                   => array( QuotationTokenRenewalService::TRIGGER_QUOTATION, array(), true ),
+			'routine cron'                => array( QuotationTokenRenewalService::TRIGGER_CRON, array(), false ),
+			'cron after store not linked' => array( QuotationTokenRenewalService::TRIGGER_CRON, $notLinked, true ),
+			'cron after expired block'    => array( QuotationTokenRenewalService::TRIGGER_CRON, array( QuotationTokenStore::BLOCKED_UNTIL_OPTION => time() - 1 ), true ),
 		);
 	}
 
