@@ -41,7 +41,7 @@ final class QuotationTokenRenewalScheduler {
 		}
 
 		if ( ! $isScheduled ) {
-			wp_schedule_event( time() + random_int( 0, DAY_IN_SECONDS - 1 ), 'daily', self::HOOK );
+			wp_schedule_event( strtotime( 'tomorrow' ) + abs( crc32( (string) get_option( 'home' ) ) ) % DAY_IN_SECONDS, 'daily', self::HOOK );
 		}
 	}
 

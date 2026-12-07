@@ -53,13 +53,13 @@ final class QuotationTokenRenewalSchedulerTest extends TestCase {
 		self::assertNotFalse( has_action( 'init', array( $this->scheduler, 'syncSchedule' ) ) );
 	}
 
-	public function test_sync_schedules_daily_event_with_jitter_within_a_day(): void {
+	public function test_sync_schedules_daily_event_at_a_fixed_time_of_day_per_store(): void {
 		Functions\when( 'wp_next_scheduled' )->justReturn( false );
 		Functions\expect( 'wp_clear_scheduled_hook' )->never();
 
 		$timestamps = array();
 		Functions\expect( 'wp_schedule_event' )
-			->times( 20 )
+			->times( 3 )
 			->with( Mockery::type( 'int' ), 'daily', self::HOOK )
 			->andReturnUsing(
 				static function ( int $timestamp ) use ( &$timestamps ): bool {
@@ -68,15 +68,16 @@ final class QuotationTokenRenewalSchedulerTest extends TestCase {
 				}
 			);
 
-		$before = time();
-		for ( $i = 0; $i < 20; $i++ ) {
+		foreach ( array( 'https://loja-a.example', 'https://loja-a.example', 'https://loja-b.example' ) as $home ) {
+			$this->options['home'] = $home;
 			$this->scheduler->syncSchedule();
 		}
-		$after = time();
 
-		self::assertGreaterThanOrEqual( $before, min( $timestamps ) );
-		self::assertLessThanOrEqual( $after + DAY_IN_SECONDS - 1, max( $timestamps ) );
-		self::assertGreaterThan( 1, count( array_unique( $timestamps ) ), 'First run must be spread over the day.' );
+		$tomorrow = strtotime( 'tomorrow' );
+		self::assertSame( $timestamps[0], $timestamps[1] );
+		self::assertNotSame( $timestamps[0], $timestamps[2] );
+		self::assertGreaterThanOrEqual( $tomorrow, min( $timestamps ) );
+		self::assertLessThan( $tomorrow + DAY_IN_SECONDS, max( $timestamps ) );
 	}
 
 	public function test_sync_does_not_reschedule_existing_event(): void {
