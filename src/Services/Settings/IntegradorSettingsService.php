@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Services\Settings;
 
-use MelhorEnvio\Support\UnitConverter;
-
 final class IntegradorSettingsService {
 
 	private const OPTION_KEY                  = 'melhor_envio_integrador_settings';
@@ -35,14 +33,6 @@ final class IntegradorSettingsService {
 		$stored = get_option( self::OPTION_KEY );
 
 		if ( is_array( $stored ) && ! empty( $stored ) ) {
-			if ( empty( $stored['dimensions_default'] ) ) {
-				$legacy = $this->getLegacySettings();
-
-				if ( ! empty( $legacy['dimensions_default'] ) ) {
-					$stored['dimensions_default'] = $legacy['dimensions_default'];
-				}
-			}
-
 			return $stored;
 		}
 
@@ -105,19 +95,19 @@ final class IntegradorSettingsService {
 			$dim = array();
 
 			if ( isset( $dimensions['height'] ) ) {
-				$dim['height'] = UnitConverter::toCm( (float) $dimensions['height'] );
+				$dim['height'] = (float) $dimensions['height'];
 			}
 
 			if ( isset( $dimensions['width'] ) ) {
-				$dim['width'] = UnitConverter::toCm( (float) $dimensions['width'] );
+				$dim['width'] = (float) $dimensions['width'];
 			}
 
 			if ( isset( $dimensions['length'] ) ) {
-				$dim['length'] = UnitConverter::toCm( (float) $dimensions['length'] );
+				$dim['length'] = (float) $dimensions['length'];
 			}
 
 			if ( isset( $dimensions['weight'] ) ) {
-				$dim['weight'] = UnitConverter::toKg( (float) $dimensions['weight'] );
+				$dim['weight'] = (float) $dimensions['weight'];
 			}
 
 			$settings['dimensions_default'] = $dim;
