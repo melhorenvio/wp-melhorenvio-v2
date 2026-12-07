@@ -11,9 +11,11 @@ use MelhorEnvio\Services\Settings\IntegradorSettingsService;
 final class ProductShippingCalculatorController {
 
 	private IntegradorSettingsService $settingsService;
+	private QuotationTokenStore $tokenStore;
 
-	public function __construct( IntegradorSettingsService $settingsService ) {
+	public function __construct( IntegradorSettingsService $settingsService, QuotationTokenStore $tokenStore ) {
 		$this->settingsService = $settingsService;
+		$this->tokenStore      = $tokenStore;
 	}
 
 	public function register(): void {
@@ -27,7 +29,7 @@ final class ProductShippingCalculatorController {
 			return;
 		}
 
-		if ( empty( get_option( QuotationTokenStore::TOKEN_OPTION ) ) ) {
+		if ( $this->tokenStore->getToken() === null ) {
 			return;
 		}
 
