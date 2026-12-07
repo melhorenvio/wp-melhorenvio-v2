@@ -46,6 +46,11 @@ final class QuotationTokenRenewalSchedulerTest extends TestCase {
 		$this->scheduler = new QuotationTokenRenewalScheduler( $store, new QuotationTokenRenewalService( $secrets, $store ), $secrets );
 	}
 
+	protected function tearDown(): void {
+		$this->restoreWpdb();
+		parent::tearDown();
+	}
+
 	public function test_register_hooks_cron_callback_and_schedule_sync(): void {
 		$this->scheduler->register();
 

@@ -19,7 +19,13 @@ trait InMemoryOptions {
 
 	protected array $writtenByAnotherRequest = array();
 
+	private $originalWpdb = false;
+
 	protected function fakeOptionsAndTransients(): void {
+		if ( $this->originalWpdb === false ) {
+			$this->originalWpdb = $GLOBALS['wpdb'] ?? null;
+		}
+
 		$wpdb          = Mockery::mock();
 		$wpdb->options = 'wp_options';
 		$wpdb->allows( 'prepare' )->andReturnUsing( static fn( string $query, string $option ): string => $option );
@@ -66,5 +72,11 @@ trait InMemoryOptions {
 				return true;
 			}
 		);
+	}
+
+	protected function restoreWpdb(): void {
+		if ( $this->originalWpdb !== false ) {
+			$GLOBALS['wpdb'] = $this->originalWpdb;
+		}
 	}
 }

@@ -105,6 +105,7 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 
 	protected function tearDown(): void {
 		$this->restoreIntegradorBaseUrlEnv();
+		$this->restoreWpdb();
 		parent::tearDown();
 	}
 

@@ -31,6 +31,7 @@ final class QuotationTokenStoreTest extends TestCase {
 
 	protected function tearDown(): void {
 		\WC_Cache_Helper::$calls = array();
+		$this->restoreWpdb();
 		parent::tearDown();
 	}
 

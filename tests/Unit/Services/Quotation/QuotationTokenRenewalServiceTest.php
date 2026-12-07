@@ -66,6 +66,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 
 	protected function tearDown(): void {
 		$this->restoreIntegradorBaseUrlEnv();
+		$this->restoreWpdb();
 		parent::tearDown();
 	}
 

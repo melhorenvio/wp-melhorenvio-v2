@@ -46,6 +46,11 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 		$this->fakeHttpResponseFunctions();
 	}
 
+	protected function tearDown(): void {
+		$this->restoreWpdb();
+		parent::tearDown();
+	}
+
 	public function test_returns_empty_and_warns_when_token_is_missing(): void {
 		$this->options = array();
 

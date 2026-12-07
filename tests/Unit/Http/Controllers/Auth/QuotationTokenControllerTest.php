@@ -33,6 +33,11 @@ final class QuotationTokenControllerTest extends TestCase {
 		$this->controller = new QuotationTokenController( new SecretService(), new QuotationTokenStore() );
 	}
 
+	protected function tearDown(): void {
+		$this->restoreWpdb();
+		parent::tearDown();
+	}
+
 	public function test_register_hooks_route_registration_into_rest_api_init(): void {
 		$this->controller->register();
 

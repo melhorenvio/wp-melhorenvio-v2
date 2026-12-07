@@ -50,6 +50,11 @@ final class QuotationTokenNoticeControllerTest extends TestCase {
 		$this->controller = new QuotationTokenNoticeController( new QuotationTokenStore(), new SecretService() );
 	}
 
+	protected function tearDown(): void {
+		$this->restoreWpdb();
+		parent::tearDown();
+	}
+
 	public function test_register_hooks_admin_notice(): void {
 		$this->controller->register();
 

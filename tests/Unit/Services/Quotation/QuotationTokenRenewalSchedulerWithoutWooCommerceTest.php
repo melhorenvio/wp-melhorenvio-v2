@@ -38,6 +38,11 @@ final class QuotationTokenRenewalSchedulerWithoutWooCommerceTest extends TestCas
 		$this->scheduler = new QuotationTokenRenewalScheduler( $store, new QuotationTokenRenewalService( $secrets, $store ), $secrets );
 	}
 
+	protected function tearDown(): void {
+		$this->restoreWpdb();
+		parent::tearDown();
+	}
+
 	public function test_run_unschedules_without_calling_integrador(): void {
 		self::assertFalse( function_exists( 'wc_get_logger' ) );
 		Functions\expect( 'wp_remote_post' )->never();
