@@ -11,7 +11,9 @@ use MelhorEnvio\Services\Quotation\QuotationTokenRenewalService;
 use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Support\MelhorIntegradorBaseUrl;
 use MelhorEnvio\Tests\Concerns\BuildsJwt;
+use MelhorEnvio\Tests\Concerns\FakesHttpResponses;
 use MelhorEnvio\Tests\Concerns\InMemoryOptions;
+use MelhorEnvio\Tests\Concerns\IsolatesIntegradorBaseUrlEnv;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
 use WP_Error;
@@ -21,7 +23,9 @@ require_once dirname( __DIR__, 3 ) . '/Stubs/Extra/PluginModeServiceTest.php';
 final class QuotationTokenRenewalServiceTest extends TestCase {
 
 	use BuildsJwt;
+	use FakesHttpResponses;
 	use InMemoryOptions;
+	use IsolatesIntegradorBaseUrlEnv;
 
 	private const SECRET        = 'base64:c2VjcmV0LWtleQ==';
 	private const CURRENT_TOKEN = 'current-token';
@@ -33,13 +37,10 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 
 	private array $logs = array();
 
-	private $originalEnvBaseUrl;
-
 	protected function setUp(): void {
 		parent::setUp();
 
-		$this->originalEnvBaseUrl = getenv( MelhorIntegradorBaseUrl::ENV );
-		putenv( MelhorIntegradorBaseUrl::ENV );
+		$this->isolateIntegradorBaseUrlEnv();
 
 		$this->options = array(
 			'melhor_envio_ui_mode'           => 'integrador',
@@ -57,33 +58,14 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 			}
 		);
 		Functions\when( 'wc_get_logger' )->justReturn( $logger );
-		Functions\when( 'is_wp_error' )->alias(
-			static function ( $thing ): bool {
-				return $thing instanceof WP_Error;
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_response_code' )->alias(
-			static function ( $response ) {
-				return $response['response']['code'] ?? '';
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_body' )->alias(
-			static function ( $response ): string {
-				return $response['body'] ?? '';
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_header' )->alias(
-			static function ( $response, $header ) {
-				return $response['headers'][ $header ] ?? '';
-			}
-		);
+		$this->fakeHttpResponseFunctions();
 
 		$store         = new QuotationTokenStore();
 		$this->service = new QuotationTokenRenewalService( new SecretService(), $store );
 	}
 
 	protected function tearDown(): void {
-		putenv( $this->originalEnvBaseUrl === false ? MelhorIntegradorBaseUrl::ENV : MelhorIntegradorBaseUrl::ENV . '=' . $this->originalEnvBaseUrl );
+		$this->restoreIntegradorBaseUrlEnv();
 		parent::tearDown();
 	}
 
@@ -215,6 +197,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 			'empty token'         => array( '{"data":{"quotation_token":"","expires_at":null}}' ),
 			'token not a string'  => array( '{"data":{"quotation_token":123,"expires_at":null}}' ),
 			'token with newline'  => array( '{"data":{"quotation_token":"abc\ndef","expires_at":null}}' ),
+			'trailing newline'    => array( '{"data":{"quotation_token":"abc\n","expires_at":null}}' ),
 			'data not an object'  => array( '{"data":"token"}' ),
 		);
 	}
@@ -325,6 +308,13 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 			'429 retry-after above ceiling'   => array( 429, array( 'retry-after' => '999999' ), 86400 ),
 			'429 retry-after negative'        => array( 429, array( 'retry-after' => '-5' ), $floor ),
 			'429 retry-after garbage'         => array( 429, array( 'retry-after' => 'soon' ), $floor ),
+			'429 retry-after zero'            => array( 429, array( 'retry-after' => '0' ), $floor ),
+			'429 retry-after with spaces'     => array( 429, array( 'retry-after' => '  600  ' ), 600 ),
+			'429 retry-after decimal'         => array( 429, array( 'retry-after' => '1.5' ), $floor ),
+			'429 retry-after plus sign'       => array( 429, array( 'retry-after' => '+600' ), $floor ),
+			'429 retry-after overflowing'     => array( 429, array( 'retry-after' => '99999999999999999999999' ), DAY_IN_SECONDS ),
+			'429 retry-after exactly one day' => array( 429, array( 'retry-after' => '86400' ), DAY_IN_SECONDS ),
+			'429 retry-after rfc 850 date'    => array( 429, array( 'retry-after' => 'Sunday, 06-Nov-94 08:49:37 GMT' ), $floor ),
 			'429 repeated retry-after header' => array( 429, array( 'retry-after' => array( '600', '700' ) ), 600 ),
 			'503 retry-after 300'             => array( 503, array( 'retry-after' => '300' ), $floor ),
 			'500 without retry-after'         => array( 500, array(), $floor ),
@@ -348,22 +338,24 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		self::assertSame( array( 'debug' ), array_column( $this->logs, 0 ) );
 	}
 
-	public function test_retry_after_http_date_blocks_until_that_date(): void {
-		$retryAt = time() + 1200;
-		Functions\when( 'wp_remote_post' )->justReturn( $this->response( 429, '{}', array( 'retry-after' => self::httpDate( $retryAt ) ) ) );
+	/**
+	 * @dataProvider retryAfterDates
+	 */
+	public function test_retry_after_http_date_blocks_until_that_date_within_limits( int $offset, int $expectedDelay ): void {
+		$before = time();
+		Functions\when( 'wp_remote_post' )->justReturn( $this->response( 429, '{}', array( 'retry-after' => gmdate( 'D, d M Y H:i:s', $before + $offset ) . ' GMT' ) ) );
 
 		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
-		self::assertSame( $retryAt, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
+		$this->assertBlockedFor( $expectedDelay, $before );
 	}
 
-	public function test_retry_after_past_http_date_uses_minimum_delay(): void {
-		$before = time();
-		Functions\when( 'wp_remote_post' )->justReturn( $this->response( 429, '{}', array( 'retry-after' => self::httpDate( $before - 1200 ) ) ) );
-
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
-
-		$this->assertBlockedFor( QuotationTokenRenewalService::MIN_RETRY_DELAY, $before );
+	public function retryAfterDates(): array {
+		return array(
+			'future date'          => array( 1200, 1200 ),
+			'past date'            => array( -1200, QuotationTokenRenewalService::MIN_RETRY_DELAY ),
+			'more than a day away' => array( 3 * DAY_IN_SECONDS, DAY_IN_SECONDS ),
+		);
 	}
 
 	public function test_transport_error_blocks_for_minimum_delay(): void {
@@ -456,83 +448,11 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		);
 	}
 
-	public function test_logs_never_contain_token_or_secret(): void {
-		$issuedToken = self::jwt( array( 'exp' => 1801396800 ) );
-		Functions\when( 'wp_next_scheduled' )->justReturn( false );
-		Functions\when( 'wp_remote_post' )->alias(
-			function () use ( $issuedToken ) {
-				static $responses = null;
-				$responses = $responses ?? array(
-					$this->issued( $issuedToken, null ),
-					$this->response( 503, '{"error":{"message":"x","request_id":"r"}}', array( 'retry-after' => '300' ) ),
-					$this->failure( 409, 'y', 'r' ),
-					$this->failure( 401, 'z', 'r' ),
-				);
-				return array_shift( $responses );
-			}
-		);
-
-		for ( $attempt = 0; $attempt < 4; $attempt++ ) {
-			unset( $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
-			$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
-		}
-
-		self::assertCount( 4, $this->logs );
-		foreach ( $this->logs as list( , $message ) ) {
-			self::assertStringNotContainsString( $issuedToken, $message );
-			self::assertStringNotContainsString( self::CURRENT_TOKEN, $message );
-			self::assertStringNotContainsString( self::SECRET, $message );
-			self::assertStringNotContainsStringIgnoringCase( 'X-ME-Secret', $message );
-		}
-	}
-
-	private static function httpDate( int $timestamp ): string {
-		return gmdate( 'D, d M Y H:i:s', $timestamp ) . ' GMT';
-	}
-
 	private function assertBlockedFor( int $seconds, int $before ): void {
 		$blockedUntil = $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] ?? null;
 
 		self::assertIsInt( $blockedUntil );
 		self::assertGreaterThanOrEqual( $before + $seconds - 2, $blockedUntil );
 		self::assertLessThanOrEqual( time() + $seconds + 2, $blockedUntil );
-	}
-
-	private function issued( string $token, ?string $expiresAt ): array {
-		return $this->response(
-			200,
-			(string) json_encode(
-				array(
-					'data' => array(
-						'quotation_token' => $token,
-						'expires_at'      => $expiresAt,
-					),
-				)
-			),
-			array( 'cache-control' => 'no-store' )
-		);
-	}
-
-	private function failure( int $status, string $message, string $requestId ): array {
-		return $this->response(
-			$status,
-			(string) json_encode(
-				array(
-					'error' => array(
-						'message'    => $message,
-						'suggestion' => 'Abra o painel.',
-						'request_id' => $requestId,
-					),
-				)
-			)
-		);
-	}
-
-	private function response( int $status, string $body, array $headers = array() ): array {
-		return array(
-			'response' => array( 'code' => $status ),
-			'headers'  => $headers,
-			'body'     => $body,
-		);
 	}
 }

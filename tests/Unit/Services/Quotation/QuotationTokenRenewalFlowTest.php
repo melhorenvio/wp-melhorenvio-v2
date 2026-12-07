@@ -9,12 +9,12 @@ use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
-use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
 use MelhorEnvio\Services\Quotation\QuotationTokenRenewalService;
 use MelhorEnvio\Services\Quotation\QuotationTokenStore;
-use MelhorEnvio\Support\MelhorIntegradorBaseUrl;
 use MelhorEnvio\Tests\Concerns\BuildsJwt;
+use MelhorEnvio\Tests\Concerns\FakesHttpResponses;
 use MelhorEnvio\Tests\Concerns\InMemoryOptions;
+use MelhorEnvio\Tests\Concerns\IsolatesIntegradorBaseUrlEnv;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
 use WP_Error;
@@ -25,7 +25,9 @@ require_once dirname( __DIR__, 3 ) . '/Stubs/Extra/PluginModeServiceTest.php';
 final class QuotationTokenRenewalFlowTest extends TestCase {
 
 	use BuildsJwt;
+	use FakesHttpResponses;
 	use InMemoryOptions;
+	use IsolatesIntegradorBaseUrlEnv;
 
 	private const SECRET        = 'base64:c2VncmVkby1kYS1sb2phLWZpY3RpY2lh';
 	private const OLD_TOKEN     = 'old-quotation-token-fixture';
@@ -44,13 +46,10 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 
 	private $duringRenewal;
 
-	private $originalEnvBaseUrl;
-
 	protected function setUp(): void {
 		parent::setUp();
 
-		$this->originalEnvBaseUrl = getenv( MelhorIntegradorBaseUrl::ENV );
-		putenv( MelhorIntegradorBaseUrl::ENV );
+		$this->isolateIntegradorBaseUrlEnv();
 		\WC_Cache_Helper::$calls = array();
 
 		$this->options = array(
@@ -76,26 +75,7 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		);
 		Functions\when( 'wc_get_logger' )->justReturn( $logger );
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
-		Functions\when( 'is_wp_error' )->alias(
-			static function ( $thing ): bool {
-				return $thing instanceof WP_Error;
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_response_code' )->alias(
-			static function ( $response ) {
-				return $response['response']['code'] ?? '';
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_body' )->alias(
-			static function ( $response ): string {
-				return $response['body'] ?? '';
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_header' )->alias(
-			static function ( $response, $header ) {
-				return $response['headers'][ $header ] ?? '';
-			}
-		);
+		$this->fakeHttpResponseFunctions();
 		Functions\when( 'wp_next_scheduled' )->justReturn( false );
 		Functions\when( 'wp_remote_post' )->alias(
 			function ( string $url, array $args ) {
@@ -124,7 +104,7 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		putenv( $this->originalEnvBaseUrl === false ? MelhorIntegradorBaseUrl::ENV : MelhorIntegradorBaseUrl::ENV . '=' . $this->originalEnvBaseUrl );
+		$this->restoreIntegradorBaseUrlEnv();
 		parent::tearDown();
 	}
 
@@ -137,9 +117,9 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 			'price' => '31.90',
 		);
 		$this->givenResponses(
-			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
 			$this->issued( $newToken, null ),
-			$this->meResponse( 200, (string) json_encode( array( $service ) ) )
+			$this->response( 200, (string) json_encode( array( $service ) ) )
 		);
 		$before = time();
 
@@ -170,10 +150,10 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 
 	public function test_second_rejection_within_floor_does_not_call_integrador_again(): void {
 		$this->givenResponses(
-			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
 			$this->issued( 'renewed-token-fixture', null ),
-			$this->meResponse( 200, '[{"id":1,"name":"PAC","price":"20.00"}]' ),
-			$this->meResponse( 401, '{"message":"Unauthenticated."}' )
+			$this->response( 200, '[{"id":1,"name":"PAC","price":"20.00"}]' ),
+			$this->response( 401, '{"message":"Unauthenticated."}' )
 		);
 
 		self::assertCount( 1, $this->client->getQuotations( '01001000', '20040002', $this->items() ) );
@@ -188,9 +168,9 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 
 	public function test_retry_failing_with_server_error_returns_empty_without_second_renewal(): void {
 		$this->givenResponses(
-			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
 			$this->issued( 'renewed-token-fixture', null ),
-			$this->meResponse( 500, '{"message":"Server Error"}' )
+			$this->response( 500, '{"message":"Server Error"}' )
 		);
 
 		self::assertSame( array(), $this->client->getQuotations( '01001000', '20040002', $this->items() ) );
@@ -205,10 +185,10 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 			$concurrentResult = $other->getQuotations( '01001000', '20040002', $this->items() );
 		};
 		$this->givenResponses(
-			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
-			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
 			$this->issued( 'renewed-token-fixture', null ),
-			$this->meResponse( 200, '[{"id":1,"name":"PAC","price":"20.00"}]' )
+			$this->response( 200, '[{"id":1,"name":"PAC","price":"20.00"}]' )
 		);
 
 		$quotations = $this->client->getQuotations( '01001000', '20040002', $this->items() );
@@ -226,7 +206,7 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 	public function test_integrador_rate_limit_by_ip_is_transient(): void {
 		$this->givenAdminCanUseConnection();
 		$this->givenResponses(
-			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
 			$this->response(
 				429,
 				'{"error":{"message":"rate_limit.quotation_token.ip_minute","suggestion":"Aguarde.","request_id":"req-ip-429"}}',
@@ -243,45 +223,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertGreaterThanOrEqual( $before + QuotationTokenRenewalService::MIN_RETRY_DELAY, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 		self::assertLessThanOrEqual( time() + QuotationTokenRenewalService::MIN_RETRY_DELAY, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 		self::assertSame( '', $this->renderNotice() );
-	}
-
-	/**
-	 * @dataProvider oddRetryAfterValues
-	 */
-	public function test_odd_retry_after_values_are_clamped( string $retryAfter, int $expectedDelay ): void {
-		$this->givenResponses( $this->response( 429, '{}', array( 'retry-after' => $retryAfter ) ) );
-		$before = time();
-
-		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
-
-		$blockedUntil = $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ];
-		self::assertGreaterThanOrEqual( $before + $expectedDelay, $blockedUntil );
-		self::assertLessThanOrEqual( time() + $expectedDelay, $blockedUntil );
-	}
-
-	public function oddRetryAfterValues(): array {
-		$floor = QuotationTokenRenewalService::MIN_RETRY_DELAY;
-
-		return array(
-			'zero'                     => array( '0', $floor ),
-			'empty'                    => array( '', $floor ),
-			'with spaces'              => array( '  600  ', 600 ),
-			'decimal'                  => array( '1.5', $floor ),
-			'plus sign'                => array( '+600', $floor ),
-			'overflowing integer'      => array( '99999999999999999999999', DAY_IN_SECONDS ),
-			'exactly one day'          => array( '86400', DAY_IN_SECONDS ),
-			'rfc 850 date unsupported' => array( 'Sunday, 06-Nov-94 08:49:37 GMT', $floor ),
-		);
-	}
-
-	public function test_retry_after_http_date_beyond_a_day_is_capped(): void {
-		$before = time();
-		$this->givenResponses( $this->response( 503, '{}', array( 'retry-after' => gmdate( 'D, d M Y H:i:s', $before + 3 * DAY_IN_SECONDS ) . ' GMT' ) ) );
-
-		$this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON );
-
-		self::assertGreaterThanOrEqual( $before + DAY_IN_SECONDS, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
-		self::assertLessThanOrEqual( time() + DAY_IN_SECONDS, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 	}
 
 	public function test_rejected_secret_shows_notice_until_new_secret_renews(): void {
@@ -333,34 +274,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( 'cron-token-fixture', $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 	}
 
-	public function test_cron_renewal_returning_current_token_keeps_cached_rates(): void {
-		$this->givenResponses( $this->issued( self::OLD_TOKEN, null ) );
-
-		self::assertSame( self::OLD_TOKEN, $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
-		self::assertSame( array(), \WC_Cache_Helper::$calls );
-	}
-
-	public function test_cron_renews_token_close_to_expiry(): void {
-		$this->options[ QuotationTokenStore::EXPIRES_AT_OPTION ] = time() + 6 * DAY_IN_SECONDS;
-		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
-		$this->givenResponses( $this->issued( 'cron-token-fixture', null ) );
-		$scheduler = new QuotationTokenRenewalScheduler( $this->store, $this->renewal, new SecretService() );
-
-		$scheduler->run();
-
-		self::assertSame( array( self::RENEWAL_URL ), array_column( $this->requests, 'url' ) );
-		self::assertSame( 10, $this->requests[0]['args']['timeout'] );
-		self::assertSame( 'cron-token-fixture', $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
-		self::assertArrayNotHasKey( QuotationTokenStore::BLOCKED_UNTIL_OPTION, $this->options );
-	}
-
-	public function test_rejects_issued_token_with_trailing_newline(): void {
-		$this->givenResponses( $this->issued( "token-fixture\n", null ) );
-
-		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
-		self::assertSame( self::OLD_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
-	}
-
 	public function test_logs_never_contain_token_or_secret_on_any_checkout_path(): void {
 		$issuedToken = self::jwt( array( 'exp' => time() + 30 * DAY_IN_SECONDS ) );
 		$paths       = array(
@@ -370,14 +283,14 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 			array( $this->response( 429, '{"error":{"message":"limite","request_id":"r3"}}', array( 'retry-after' => '60' ) ) ),
 			array( $this->response( 503, '{"error":{"message":"E-TWQ-0090","request_id":"r4"}}', array( 'retry-after' => '300' ) ) ),
 			array( $this->response( 200, '{"data":{"quotation_token":"","expires_at":null}}' ) ),
-			array( $this->issued( $issuedToken, null ), $this->meResponse( 401, '{"message":"Unauthenticated."}' ) ),
-			array( $this->issued( 'opaque-renewed-token', null ), $this->meResponse( 200, '[{"id":1,"name":"PAC","price":"20.00"}]' ) ),
+			array( $this->issued( $issuedToken, null ), $this->response( 401, '{"message":"Unauthenticated."}' ) ),
+			array( $this->issued( 'opaque-renewed-token', null ), $this->response( 200, '[{"id":1,"name":"PAC","price":"20.00"}]' ) ),
 		);
 
 		foreach ( $paths as $responses ) {
 			$this->options[ QuotationTokenStore::TOKEN_OPTION ] = self::OLD_TOKEN;
 			$this->store->clearErrorState();
-			$this->givenResponses( $this->meResponse( 401, '{"message":"Unauthenticated."}' ), ...$responses );
+			$this->givenResponses( $this->response( 401, '{"message":"Unauthenticated."}' ), ...$responses );
 
 			$this->client->getQuotations( '01001000', '20040002', $this->items() );
 		}
@@ -413,33 +326,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		( new QuotationTokenNoticeController( $this->store, new SecretService() ) )->renderNotice();
 
 		return (string) ob_get_clean();
-	}
-
-	private function issued( string $token, ?string $expiresAt ): array {
-		return $this->response(
-			200,
-			(string) json_encode(
-				array(
-					'data' => array(
-						'quotation_token' => $token,
-						'expires_at'      => $expiresAt,
-					),
-				)
-			),
-			array( 'cache-control' => 'no-store' )
-		);
-	}
-
-	private function meResponse( int $status, string $body ): array {
-		return $this->response( $status, $body );
-	}
-
-	private function response( int $status, string $body, array $headers = array() ): array {
-		return array(
-			'response' => array( 'code' => $status ),
-			'headers'  => $headers,
-			'body'     => $body,
-		);
 	}
 
 	private function items(): array {

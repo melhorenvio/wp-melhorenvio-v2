@@ -7,6 +7,7 @@ namespace MelhorEnvio\Tests\Unit\Services\Quotation;
 use Brain\Monkey\Functions;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
 use MelhorEnvio\Services\Quotation\QuotationTokenStore;
+use MelhorEnvio\Tests\Concerns\FakesHttpResponses;
 use MelhorEnvio\Tests\Concerns\InMemoryOptions;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
@@ -14,6 +15,7 @@ use WP_Error;
 
 final class MelhorEnvioApiClientServiceTest extends TestCase {
 
+	use FakesHttpResponses;
 	use InMemoryOptions;
 
 	private const TOKEN_OPTION   = 'melhor_envio_integrador_quotation_token';
@@ -41,26 +43,7 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 
 		Functions\when( 'wc_get_logger' )->justReturn( $this->logger );
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
-		Functions\when( 'is_wp_error' )->alias(
-			static function ( $thing ): bool {
-				return $thing instanceof WP_Error;
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_response_code' )->alias(
-			static function ( $response ) {
-				return $response['response']['code'] ?? '';
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_body' )->alias(
-			static function ( $response ): string {
-				return $response['body'] ?? '';
-			}
-		);
-		Functions\when( 'wp_remote_retrieve_header' )->alias(
-			static function ( $response, $header ) {
-				return $response['headers'][ $header ] ?? '';
-			}
-		);
+		$this->fakeHttpResponseFunctions();
 	}
 
 	public function test_returns_empty_and_warns_when_token_is_missing(): void {
@@ -272,9 +255,9 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 			'price' => '20.50',
 		);
 		$this->givenResponses(
-			$this->quotationResponse( 401, '{"message":"Unauthenticated."}' ),
-			$this->renewalResponse( 200, array( 'data' => array( 'quotation_token' => 'token-456', 'expires_at' => null ) ) ),
-			$this->quotationResponse( 200, (string) json_encode( array( $service ) ) )
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
+			$this->issued( 'token-456', null ),
+			$this->response( 200, (string) json_encode( array( $service ) ) )
 		);
 
 		$quotations = $this->service->getQuotations( '01001000', '20040002', $this->items() );
@@ -291,9 +274,9 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 	public function test_returns_empty_without_second_renewal_when_renewed_token_is_also_rejected(): void {
 		$this->givenIntegradorConnected();
 		$this->givenResponses(
-			$this->quotationResponse( 401, '{"message":"Unauthenticated."}' ),
-			$this->renewalResponse( 200, array( 'data' => array( 'quotation_token' => 'token-456', 'expires_at' => null ) ) ),
-			$this->quotationResponse( 401, '{"message":"Unauthenticated."}' )
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
+			$this->issued( 'token-456', null ),
+			$this->response( 401, '{"message":"Unauthenticated."}' )
 		);
 
 		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
@@ -305,7 +288,7 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 	 */
 	public function test_returns_empty_without_retry_when_renewal_fails( $renewal ): void {
 		$this->givenIntegradorConnected();
-		$this->givenResponses( $this->quotationResponse( 401, '{"message":"Unauthenticated."}' ), $renewal );
+		$this->givenResponses( $this->response( 401, '{"message":"Unauthenticated."}' ), $renewal );
 
 		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
 		self::assertSame( array( self::QUOTATION_URL, self::RENEWAL_URL ), array_column( $this->requests, 'url' ) );
@@ -313,9 +296,9 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 
 	public function failedRenewals(): array {
 		return array(
-			'integrador unavailable'    => array( $this->renewalResponse( 503, array( 'error' => array( 'message' => 'E-TWQ-0090' ) ) ) ),
-			'secret rejected'           => array( $this->renewalResponse( 401, array( 'error' => array( 'message' => 'E-TWQ-0087' ) ) ) ),
-			'same token as rejected'    => array( $this->renewalResponse( 200, array( 'data' => array( 'quotation_token' => 'token-123', 'expires_at' => null ) ) ) ),
+			'integrador unavailable'    => array( $this->failure( 503, 'E-TWQ-0090', 'req' ) ),
+			'secret rejected'           => array( $this->failure( 401, 'E-TWQ-0087', 'req' ) ),
+			'same token as rejected'    => array( $this->issued( 'token-123', null ) ),
 			'transport error'           => array( new WP_Error( 'http_request_failed', 'cURL error 28' ) ),
 		);
 	}
@@ -323,7 +306,7 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 	public function test_returns_empty_without_calling_integrador_while_another_renewal_runs(): void {
 		$this->givenIntegradorConnected();
 		$this->transients[ QuotationTokenStore::LOCK_TRANSIENT ] = 1;
-		$this->givenResponses( $this->quotationResponse( 401, '{"message":"Unauthenticated."}' ) );
+		$this->givenResponses( $this->response( 401, '{"message":"Unauthenticated."}' ) );
 
 		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
 		self::assertSame( array( self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
@@ -334,8 +317,8 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 		$this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] = time() + 300;
 		$this->writtenByAnotherRequest[ self::TOKEN_OPTION ]        = 'token-789';
 		$this->givenResponses(
-			$this->quotationResponse( 401, '{"message":"Unauthenticated."}' ),
-			$this->quotationResponse( 200, '[{"id":1,"name":"PAC","price":"20.50"}]' )
+			$this->response( 401, '{"message":"Unauthenticated."}' ),
+			$this->response( 200, '[{"id":1,"name":"PAC","price":"20.50"}]' )
 		);
 
 		self::assertCount( 1, $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
@@ -345,7 +328,7 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 
 	public function test_does_not_renew_on_other_errors(): void {
 		$this->givenIntegradorConnected();
-		$this->givenResponses( $this->quotationResponse( 500, '{"message":"Server Error"}' ) );
+		$this->givenResponses( $this->response( 500, '{"message":"Server Error"}' ) );
 
 		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
 		self::assertSame( array( self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
@@ -354,7 +337,7 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 	public function test_does_not_renew_in_legacy_mode(): void {
 		$this->givenIntegradorConnected();
 		$this->options['melhor_envio_ui_mode'] = 'legacy';
-		$this->givenResponses( $this->quotationResponse( 401, '{"message":"Unauthenticated."}' ) );
+		$this->givenResponses( $this->response( 401, '{"message":"Unauthenticated."}' ) );
 
 		self::assertSame( array(), $this->service->getQuotations( '01001000', '20040002', $this->items() ) );
 		self::assertSame( array( self::QUOTATION_URL ), array_column( $this->requests, 'url' ) );
@@ -378,21 +361,6 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 
 				return array_shift( $responses );
 			}
-		);
-	}
-
-	private function quotationResponse( int $status, string $body ): array {
-		return array(
-			'response' => array( 'code' => $status ),
-			'body'     => $body,
-		);
-	}
-
-	private function renewalResponse( int $status, array $body ): array {
-		return array(
-			'response' => array( 'code' => $status ),
-			'headers'  => array(),
-			'body'     => (string) json_encode( $body ),
 		);
 	}
 

@@ -6,18 +6,18 @@ namespace MelhorEnvio\Tests\Unit\Support;
 
 use Brain\Monkey\Functions;
 use MelhorEnvio\Support\MelhorIntegradorBaseUrl;
+use MelhorEnvio\Tests\Concerns\IsolatesIntegradorBaseUrlEnv;
 use MelhorEnvio\Tests\TestCase;
 
 final class MelhorIntegradorBaseUrlTest extends TestCase {
 
-	private $originalEnv;
+	use IsolatesIntegradorBaseUrlEnv;
 
 	private array $options = array();
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->originalEnv = getenv( MelhorIntegradorBaseUrl::ENV );
-		putenv( MelhorIntegradorBaseUrl::ENV );
+		$this->isolateIntegradorBaseUrlEnv();
 
 		Functions\when( 'get_option' )->alias(
 			function ( $key, $default = false ) {
@@ -27,7 +27,7 @@ final class MelhorIntegradorBaseUrlTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		putenv( $this->originalEnv === false ? MelhorIntegradorBaseUrl::ENV : MelhorIntegradorBaseUrl::ENV . '=' . $this->originalEnv );
+		$this->restoreIntegradorBaseUrlEnv();
 		parent::tearDown();
 	}
 
