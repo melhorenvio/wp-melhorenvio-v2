@@ -324,6 +324,20 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		);
 	}
 
+	public function test_rate_limit_right_after_another_renewal_neither_blocks_nor_logs_error(): void {
+		Functions\when( 'wp_remote_post' )->alias(
+			function () {
+				$this->writtenByAnotherRequest[ QuotationTokenStore::TOKEN_OPTION ] = self::NEW_TOKEN;
+				return $this->response( 429, '{}', array( 'retry-after' => '3600' ) );
+			}
+		);
+
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
+
+		self::assertArrayNotHasKey( QuotationTokenStore::BLOCKED_UNTIL_OPTION, $this->options );
+		self::assertSame( array( 'debug' ), array_column( $this->logs, 0 ) );
+	}
+
 	public function test_retry_after_http_date_blocks_until_that_date(): void {
 		$retryAt = time() + 1200;
 		Functions\when( 'wp_remote_post' )->justReturn( $this->response( 429, '{}', array( 'retry-after' => self::httpDate( $retryAt ) ) ) );

@@ -124,6 +124,11 @@ final class QuotationTokenRenewalService {
 			return null;
 		}
 
+		if ( $status === 429 && QuotationTokenStore::readFresh( QuotationTokenStore::TOKEN_OPTION ) !== $this->tokenStore->getToken() ) {
+			$this->log( 'debug', 'Renovação do token de cotação limitada logo depois de outra renovação.', $trigger, $details );
+			return null;
+		}
+
 		$this->tokenStore->blockUntil( $now + $this->retryDelay( $response, $now ) );
 		$this->log( 'error', 'Renovação do token de cotação indisponível.', $trigger, $details );
 
