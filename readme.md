@@ -4,7 +4,7 @@ Tags: frete, woocommerce, correios, envio, logística
 Requires at least: 4.7
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.8
+Stable tag: 3.0.9
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -97,6 +97,19 @@ Acesse nossa [central de ajuda](https://centraldeajuda.melhorenvio.com.br/hc/pt-
 Nova versão com painel centralizado e conexão automática da conta Melhor Envio, sem necessidade de gerar token manualmente. Lojas na versão legado continuam funcionando e podem migrar pelo painel.
 
 == Changelog ==
+
+= 3.0.9 =
+* O plugin renova sozinho o token de cotação com o Melhor Integrador antes de ele vencer, e também quando a cotação é recusada por token vencido, sem precisar abrir o painel; se a conta não puder ser renovada, um aviso aparece no admin
+* Mudança de comportamento: receber um token de cotação novo não recoloca mais o método Melhor Envio na zona de entrega "Brasil"; isso acontece só ao conectar a conta ou renovar a conexão com o Melhor Integrador
+* No modo Melhor Integrador, o método Melhor Envio é adicionado em todas as zonas de entrega que atendem o Brasil (por exemplo, uma zona só da Bahia), e não apenas na zona "Brasil"; ao desconectar, ele é removido de todas elas
+* Ao salvar as primeiras configurações no Melhor Integrador, a loja passa sozinha para a nova versão do plugin, sem precisar clicar em "Migrar"
+* O checkout passa a seguir as configurações de campos feitas no Melhor Integrador: pedir só CPF, só CNPJ ou os dois, e tornar Número e Bairro obrigatórios ou opcionais
+* Ao salvar a chave ou o XML da NF-e no pedido, o Melhor Envio recebe a atualização na hora, sem esperar a fila do WooCommerce
+* Lê automaticamente a chave da NF-e emitida pelo plugin WebmaniaBR e preenche o pedido, sem copiar à mão
+* A dimensão e o peso padrão configurados na versão anterior do plugin passam a valer na cotação da nova versão, convertidos da unidade da loja para cm e kg
+* Quem usava "Não exibir calculadora" na versão anterior mantém a calculadora de frete escondida após migrar, e a tela de configurações do Melhor Integrador volta a abrir
+* O banner de migração e o aviso na tela de pedidos informam que a versão atual será descontinuada em janeiro de 2027
+* Declara compatibilidade com WordPress 7.2
 
 = 3.0.8 =
 * Corrige o loop de webhooks order.updated em lojas com HPOS: ler um pedido pela API REST não salva mais o pedido, e as marcas de controle do plugin são gravadas sem disparar novas atualizações
