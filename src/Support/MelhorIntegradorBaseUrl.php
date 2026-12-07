@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Support;
 
-// URL do app do Melhor Integrador: a mesma do iframe do painel e das chamadas do plugin ao MI.
 final class MelhorIntegradorBaseUrl {
 
 	public const ENV         = 'MELHOR_INTEGRADOR_BASE_URL';

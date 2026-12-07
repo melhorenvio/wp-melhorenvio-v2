@@ -10,9 +10,6 @@ use MelhorEnvio\Services\Admin\PluginModeService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Support\MelhorIntegradorBaseUrl;
 
-/**
- * Pede ao Melhor Integrador um novo token de cotação (POST /api/wordpress/v1/quotation-token).
- */
 final class QuotationTokenRenewalService {
 
 	public const TRIGGER_CRON      = 'cron';
@@ -33,9 +30,6 @@ final class QuotationTokenRenewalService {
 		$this->tokenStore = $tokenStore;
 	}
 
-	/**
-	 * @return string|null Token novo, já gravado; null quando não pediu ou o MI não entregou.
-	 */
 	public function renew( string $trigger, int $timeout ): ?string {
 		$secret = $this->secrets->getSecret();
 
@@ -58,7 +52,6 @@ final class QuotationTokenRenewalService {
 		try {
 			$token = $this->requestToken( $secret, $trigger, $timeout, $now );
 
-			// Cada 401 na cotação pode disparar um pedido; o piso segura o ritmo abaixo do limite do MI.
 			if ( $trigger === self::TRIGGER_QUOTATION ) {
 				$this->tokenStore->blockUntil( max( (int) $this->tokenStore->blockedUntil(), $now + self::MIN_RETRY_DELAY ) );
 			}
@@ -146,9 +139,6 @@ final class QuotationTokenRenewalService {
 		return $token;
 	}
 
-	/**
-	 * Segundos até a próxima tentativa: o Retry-After (segundos ou HTTP-date), com piso de 5 min e teto de 1 dia.
-	 */
 	private function retryDelay( array $response, int $now ): int {
 		$retryAfter = wp_remote_retrieve_header( $response, 'retry-after' );
 		$retryAfter = trim( (string) ( is_array( $retryAfter ) ? reset( $retryAfter ) : $retryAfter ) );
@@ -164,11 +154,6 @@ final class QuotationTokenRenewalService {
 		return min( max( $seconds, self::MIN_RETRY_DELAY ), DAY_IN_SECONDS );
 	}
 
-	/**
-	 * Nunca recebe token, secret nem headers da requisição.
-	 *
-	 * @param array{http_status?: int, request_id?: string, mi_message?: string} $details
-	 */
 	private function log( string $level, string $message, string $trigger, array $details = array() ): void {
 		$expiresAt = $this->tokenStore->expiresAt();
 		$fields    = array(

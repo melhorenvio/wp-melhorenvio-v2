@@ -134,9 +134,6 @@ final class CoreServiceProviderTest extends TestCase {
 		self::assertSame( self::property( $client, 'tokenStore' ), self::property( self::property( $client, 'tokenRenewal' ), 'tokenStore' ) );
 	}
 
-	/**
-	 * @return mixed
-	 */
 	private static function property( object $object, string $name ) {
 		$property = new \ReflectionProperty( $object, $name );
 		$property->setAccessible( true );

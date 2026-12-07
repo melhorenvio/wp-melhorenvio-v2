@@ -14,7 +14,6 @@ final class MelhorEnvioApiClientService {
 	private QuotationTokenStore $tokenStore;
 	private QuotationTokenRenewalService $tokenRenewal;
 
-	// Opcionais porque o WooCommerce instancia o método de frete (e este client) fora do container.
 	public function __construct( ?QuotationTokenStore $tokenStore = null, ?QuotationTokenRenewalService $tokenRenewal = null ) {
 		$this->tokenStore   = $tokenStore ?? new QuotationTokenStore();
 		$this->tokenRenewal = $tokenRenewal ?? new QuotationTokenRenewalService( new SecretService(), $this->tokenStore );
@@ -94,9 +93,6 @@ final class MelhorEnvioApiClientService {
 		return true;
 	}
 
-	/**
-	 * Uma renovação e uma nova tentativa por cotação: se o token novo também for recusado, a cotação fica vazia.
-	 */
 	private function requestWithRenewedToken( string $rejectedToken, string $fromCep, string $toCep, array $items ): ?array {
 		$this->logger()->debug( 'Token de cotação recusado (HTTP 401); pedindo um novo ao Melhor Integrador.', self::LOG_CONTEXT );
 

@@ -13,9 +13,6 @@ use MelhorEnvio\Tests\Concerns\InMemoryOptions;
 use MelhorEnvio\Tests\TestCase;
 
 /**
- * Processo isolado: o Brain Monkey declara wc_get_logger() quando outro teste o stuba, e a função
- * continua existindo até o fim do processo.
- *
  * @runTestsInSeparateProcesses
  * @preserveGlobalState disabled
  */

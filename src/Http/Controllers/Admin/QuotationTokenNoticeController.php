@@ -9,10 +9,6 @@ use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Support\Capabilities;
 
-/**
- * Aviso no admin quando o Melhor Integrador recusa renovar o token de cotação. Na página do
- * plugin ele não aparece: AdminMenuController remove os admin_notices dela.
- */
 final class QuotationTokenNoticeController {
 
 	private QuotationTokenStore $tokenStore;

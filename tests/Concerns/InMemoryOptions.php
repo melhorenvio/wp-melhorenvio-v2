@@ -6,21 +6,14 @@ namespace MelhorEnvio\Tests\Concerns;
 
 use Brain\Monkey\Functions;
 
-/**
- * get/update/delete_option e get/set/delete_transient sobre arrays em memória ($options, $optionAutoload, $transients, $transientTtls).
- */
 trait InMemoryOptions {
 
-	/** @var array<string, mixed> */
 	protected array $options = array();
 
-	/** @var array<string, mixed> */
 	protected array $transients = array();
 
-	/** @var array<string, int> Expiração (segundos) passada ao set_transient. */
 	protected array $transientTtls = array();
 
-	/** @var array<string, bool|null> Autoload passado ao update_option (null quando omitido). */
 	protected array $optionAutoload = array();
 
 	protected function fakeOptionsAndTransients(): void {

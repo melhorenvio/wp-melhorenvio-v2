@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Services\Quotation;
 
-/**
- * Token de cotação do Melhor Envio e o estado da renovação dele junto ao Melhor Integrador.
- */
 final class QuotationTokenStore {
 
 	public const TOKEN_OPTION                = 'melhor_envio_integrador_quotation_token';
@@ -29,9 +26,6 @@ final class QuotationTokenStore {
 		return is_string( $token ) && $token !== '' ? $token : null;
 	}
 
-	/**
-	 * Validade: a informada pelo MI, senão o `exp` do JWT; sem nenhuma das duas, fica desconhecida.
-	 */
 	public function save( string $token, ?string $expiresAtIso ): void {
 		$previousToken = $this->getToken();
 
@@ -54,18 +48,12 @@ final class QuotationTokenStore {
 		delete_option( self::TOKEN_OPTION );
 	}
 
-	/**
-	 * @return int|null Timestamp Unix (UTC) gravado, ou null quando a validade é desconhecida.
-	 */
 	public function expiresAt(): ?int {
 		$expiresAt = get_option( self::EXPIRES_AT_OPTION );
 
 		return is_numeric( $expiresAt ) && (int) $expiresAt > 0 ? (int) $expiresAt : null;
 	}
 
-	/**
-	 * Lê o `exp` do payload sem validar a assinatura: serve só para decidir quando renovar.
-	 */
 	public static function decodeJwtExp( string $token ): ?int {
 		$parts = explode( '.', $token );
 
@@ -153,9 +141,6 @@ final class QuotationTokenStore {
 		delete_transient( self::LOCK_TRANSIENT );
 	}
 
-	/**
-	 * Apaga validade, estado de erro, bloqueio e trava; o token fica.
-	 */
 	public function clearRenewalState(): void {
 		delete_option( self::EXPIRES_AT_OPTION );
 		$this->clearErrorState();
@@ -172,10 +157,6 @@ final class QuotationTokenStore {
 		return $timestamp !== false && $timestamp > 0 ? $timestamp : null;
 	}
 
-	/**
-	 * O WooCommerce guarda os fretes calculados na sessão do cliente, inclusive a lista vazia de quando
-	 * o token foi recusado; mudar a versão do cache faz o checkout cotar de novo com o token novo.
-	 */
 	private static function invalidateShippingRates(): void {
 		if ( class_exists( 'WC_Cache_Helper' ) ) {
 			\WC_Cache_Helper::get_transient_version( 'shipping', true );

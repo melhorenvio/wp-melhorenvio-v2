@@ -31,10 +31,8 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 
 	private QuotationTokenRenewalService $service;
 
-	/** @var array<int, array{0: string, 1: string}> */
 	private array $logs = array();
 
-	/** @var string|false */
 	private $originalEnvBaseUrl;
 
 	protected function setUp(): void {
@@ -235,8 +233,6 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 
 	/**
 	 * @dataProvider nextRunsThatCannotBeUsed
-	 *
-	 * @param int|false $nextRun
 	 */
 	public function test_conflict_blocks_for_a_day_without_future_cron_run( $nextRun ): void {
 		Functions\when( 'wp_next_scheduled' )->justReturn( $nextRun === false ? false : time() + $nextRun );

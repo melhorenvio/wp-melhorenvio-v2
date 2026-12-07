@@ -158,8 +158,6 @@ final class QuotationTokenStoreTest extends TestCase {
 
 	/**
 	 * @dataProvider renewalCases
-	 *
-	 * @param mixed $expiresAt
 	 */
 	public function test_needs_renewal( ?string $token, $expiresAt, bool $expected ): void {
 		if ( $token !== null ) {

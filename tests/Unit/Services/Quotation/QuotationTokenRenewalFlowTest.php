@@ -22,10 +22,6 @@ use WP_REST_Request;
 
 require_once dirname( __DIR__, 3 ) . '/Stubs/Extra/PluginModeServiceTest.php';
 
-/**
- * Fluxos ponta a ponta da renovação do token de cotação: checkout (cliente do Melhor Envio),
- * Melhor Integrador, cron, push, aviso no admin e logs, com options e transients em memória.
- */
 final class QuotationTokenRenewalFlowTest extends TestCase {
 
 	use BuildsJwt;
@@ -40,19 +36,14 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 	private QuotationTokenRenewalService $renewal;
 	private MelhorEnvioApiClientService $client;
 
-	/** @var array<int, array{url: string, args: array}> */
 	private array $requests = array();
 
-	/** @var array<int, array{0: string, 1: string}> */
 	private array $logs = array();
 
-	/** @var array<int, array|WP_Error> */
 	private array $responses = array();
 
-	/** @var callable|null Executado na primeira chamada ao Melhor Integrador (simula outra requisição concorrente). */
 	private $duringRenewal;
 
-	/** @var string|false */
 	private $originalEnvBaseUrl;
 
 	protected function setUp(): void {
@@ -137,7 +128,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		parent::tearDown();
 	}
 
-	// CA9 + extra (cache): ME 401 -> MI 200 -> ME 200, Bearer novo na segunda cotação.
 	public function test_checkout_renews_rejected_token_and_quotes_again_with_new_bearer(): void {
 		$expiresAt = time() + 30 * DAY_IN_SECONDS;
 		$newToken  = self::jwt( array( 'exp' => $expiresAt ) );
@@ -178,7 +168,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertFalse( $this->optionAutoload[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 	}
 
-	// RN piso de 300 s: outro 401 logo depois de uma renovação vinda da cotação não chama o MI.
 	public function test_second_rejection_within_floor_does_not_call_integrador_again(): void {
 		$this->givenResponses(
 			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
@@ -197,7 +186,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( 'renewed-token-fixture', $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
 	}
 
-	// CA9: 1 renovação + 1 repetição; repetição com erro != 401 também não renova de novo.
 	public function test_retry_failing_with_server_error_returns_empty_without_second_renewal(): void {
 		$this->givenResponses(
 			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
@@ -210,7 +198,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( 'renewed-token-fixture', $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
 	}
 
-	// CA9b: duas cotações concorrentes; a segunda encontra a trava ocupada e não chama o MI.
 	public function test_concurrent_checkout_with_lock_taken_returns_empty_without_calling_integrador(): void {
 		$concurrentResult    = null;
 		$this->duringRenewal = function () use ( &$concurrentResult ): void {
@@ -219,7 +206,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		};
 		$this->givenResponses(
 			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
-			// Respostas da cotação concorrente, servidas durante a chamada ao MI da primeira.
 			$this->meResponse( 401, '{"message":"Unauthenticated."}' ),
 			$this->issued( 'renewed-token-fixture', null ),
 			$this->meResponse( 200, '[{"id":1,"name":"PAC","price":"20.00"}]' )
@@ -237,7 +223,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertArrayNotHasKey( QuotationTokenStore::LOCK_TRANSIENT, $this->transients );
 	}
 
-	// CA12: 429 do MI por excesso de recusas do IP é transitório (não marca o secret como recusado).
 	public function test_integrador_rate_limit_by_ip_is_transient(): void {
 		$this->givenAdminCanUseConnection();
 		$this->givenResponses(
@@ -261,8 +246,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 	}
 
 	/**
-	 * CA12: Retry-After fora do padrão cai no piso de 300 s ou no teto de 1 dia.
-	 *
 	 * @dataProvider oddRetryAfterValues
 	 */
 	public function test_odd_retry_after_values_are_clamped( string $retryAfter, int $expectedDelay ): void {
@@ -289,7 +272,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		);
 	}
 
-	// CA12: HTTP-date mais de 1 dia à frente é limitada ao teto.
 	public function test_retry_after_http_date_beyond_a_day_is_capped(): void {
 		$before = time();
 		$this->givenResponses( $this->response( 503, '{}', array( 'retry-after' => gmdate( 'D, d M Y H:i:s', $before + 3 * DAY_IN_SECONDS ) . ' GMT' ) ) );
@@ -300,7 +282,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertLessThanOrEqual( time() + DAY_IN_SECONDS, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 	}
 
-	// CA10 + CA13: secret recusado mostra aviso; mesmo secret não insiste; secret novo renova e o aviso some.
 	public function test_rejected_secret_shows_notice_until_new_secret_renews(): void {
 		$this->givenAdminCanUseConnection();
 		$this->givenResponses(
@@ -325,7 +306,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( '', $this->renderNotice() );
 	}
 
-	// CA11 + CA13 + CA14: 409 bloqueia e mostra aviso; o push do token limpa bloqueio e aviso, e o cron volta a poder pedir.
 	public function test_push_after_store_not_linked_clears_block_and_notice(): void {
 		$this->givenAdminCanUseConnection();
 		$this->givenResponses(
@@ -351,7 +331,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( 'cron-token-fixture', $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
 	}
 
-	// Extra: renovação do cron que devolve o mesmo token não invalida o cache de fretes.
 	public function test_cron_renewal_returning_current_token_keeps_cached_rates(): void {
 		$this->givenResponses( $this->issued( self::OLD_TOKEN, null ) );
 
@@ -359,7 +338,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( array(), \WC_Cache_Helper::$calls );
 	}
 
-	// CA3/CA4 via cron com o token vencendo: renova com timeout 10 e sem piso de bloqueio.
 	public function test_cron_renews_token_close_to_expiry(): void {
 		$this->options[ QuotationTokenStore::EXPIRES_AT_OPTION ] = time() + 6 * DAY_IN_SECONDS;
 		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
@@ -374,7 +352,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertArrayNotHasKey( QuotationTokenStore::BLOCKED_UNTIL_OPTION, $this->options );
 	}
 
-	// CA8: token com quebra de linha no fim não pode ser aceito (iria para o header Authorization).
 	public function test_rejects_issued_token_with_trailing_newline(): void {
 		$this->givenResponses( $this->issued( "token-fixture\n", null ) );
 
@@ -382,7 +359,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( self::OLD_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
 	}
 
-	// CA18: nenhum log, em nenhum caminho do checkout, leva token ou secret.
 	public function test_logs_never_contain_token_or_secret_on_any_checkout_path(): void {
 		$issuedToken = self::jwt( array( 'exp' => time() + 30 * DAY_IN_SECONDS ) );
 		$paths       = array(
@@ -415,9 +391,6 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		}
 	}
 
-	/**
-	 * @param array|WP_Error ...$responses
-	 */
 	private function givenResponses( ...$responses ): void {
 		$this->responses = $responses;
 	}

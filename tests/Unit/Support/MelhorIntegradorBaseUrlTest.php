@@ -10,10 +10,8 @@ use MelhorEnvio\Tests\TestCase;
 
 final class MelhorIntegradorBaseUrlTest extends TestCase {
 
-	/** @var string|false */
 	private $originalEnv;
 
-	/** @var array<string, mixed> */
 	private array $options = array();
 
 	protected function setUp(): void {

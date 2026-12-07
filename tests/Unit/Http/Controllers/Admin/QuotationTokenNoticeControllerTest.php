@@ -23,7 +23,6 @@ final class QuotationTokenNoticeControllerTest extends TestCase {
 
 	private QuotationTokenNoticeController $controller;
 
-	/** @var string[] */
 	private array $capabilities = array( 'manage_woocommerce' );
 
 	protected function setUp(): void {

@@ -27,7 +27,6 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 	/** @var \Mockery\MockInterface */
 	private $logger;
 
-	/** @var array<int, array{url: string, args: array}> */
 	private array $requests = array();
 
 	protected function setUp(): void {
@@ -303,8 +302,6 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 
 	/**
 	 * @dataProvider failedRenewals
-	 *
-	 * @param array|WP_Error $renewal
 	 */
 	public function test_returns_empty_without_retry_when_renewal_fails( $renewal ): void {
 		$this->givenIntegradorConnected();
@@ -357,11 +354,6 @@ final class MelhorEnvioApiClientServiceTest extends TestCase {
 		Functions\when( 'wp_next_scheduled' )->justReturn( false );
 	}
 
-	/**
-	 * Responde às chamadas de wp_remote_post na ordem dada e registra URL e argumentos em $requests.
-	 *
-	 * @param array|WP_Error ...$responses
-	 */
 	private function givenResponses( ...$responses ): void {
 		Functions\when( 'wp_remote_post' )->alias(
 			function ( string $url, array $args ) use ( &$responses ) {

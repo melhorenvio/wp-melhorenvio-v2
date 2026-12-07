@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Tests\Concerns;
 
-/**
- * JWT de fixture (header.payload.assinatura em base64url); a assinatura não é válida.
- */
 trait BuildsJwt {
 
 	protected static function jwt( array $claims ): string {
