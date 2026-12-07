@@ -163,8 +163,8 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( $expiresAt, $this->options[ QuotationTokenStore::EXPIRES_AT_OPTION ] );
 		self::assertSame( array( array( 'shipping', true ) ), \WC_Cache_Helper::$calls, 'Cache de fretes deve ser invalidado uma única vez.' );
 		self::assertArrayNotHasKey( QuotationTokenStore::LOCK_TRANSIENT, $this->transients, 'Trava deve ser liberada.' );
-		self::assertGreaterThanOrEqual( $before + 300, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
-		self::assertLessThanOrEqual( time() + 300, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
+		self::assertGreaterThanOrEqual( $before + QuotationTokenRenewalService::MIN_RETRY_DELAY, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
+		self::assertLessThanOrEqual( time() + QuotationTokenRenewalService::MIN_RETRY_DELAY, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 		self::assertFalse( $this->optionAutoload[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 	}
 
@@ -240,8 +240,8 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( self::OLD_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
 		self::assertArrayNotHasKey( QuotationTokenStore::REJECTED_SECRET_HASH_OPTION, $this->options );
 		self::assertArrayNotHasKey( QuotationTokenStore::ERROR_STATE_OPTION, $this->options );
-		self::assertGreaterThanOrEqual( $before + 300, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
-		self::assertLessThanOrEqual( time() + 300, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
+		self::assertGreaterThanOrEqual( $before + QuotationTokenRenewalService::MIN_RETRY_DELAY, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
+		self::assertLessThanOrEqual( time() + QuotationTokenRenewalService::MIN_RETRY_DELAY, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 		self::assertSame( '', $this->renderNotice() );
 	}
 
@@ -260,15 +260,17 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 	}
 
 	public function oddRetryAfterValues(): array {
+		$floor = QuotationTokenRenewalService::MIN_RETRY_DELAY;
+
 		return array(
-			'zero'                     => array( '0', 300 ),
-			'empty'                    => array( '', 300 ),
+			'zero'                     => array( '0', $floor ),
+			'empty'                    => array( '', $floor ),
 			'with spaces'              => array( '  600  ', 600 ),
-			'decimal'                  => array( '1.5', 300 ),
-			'plus sign'                => array( '+600', 300 ),
+			'decimal'                  => array( '1.5', $floor ),
+			'plus sign'                => array( '+600', $floor ),
 			'overflowing integer'      => array( '99999999999999999999999', DAY_IN_SECONDS ),
 			'exactly one day'          => array( '86400', DAY_IN_SECONDS ),
-			'rfc 850 date unsupported' => array( 'Sunday, 06-Nov-94 08:49:37 GMT', 300 ),
+			'rfc 850 date unsupported' => array( 'Sunday, 06-Nov-94 08:49:37 GMT', $floor ),
 		);
 	}
 

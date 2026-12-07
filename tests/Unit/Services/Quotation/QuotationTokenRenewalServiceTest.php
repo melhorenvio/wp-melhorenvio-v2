@@ -191,7 +191,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 
 		self::assertSame( self::CURRENT_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
-		$this->assertBlockedFor( 300, $before );
+		$this->assertBlockedFor( QuotationTokenRenewalService::MIN_RETRY_DELAY, $before );
 		self::assertSame( 'error', $this->logs[0][0] );
 		self::assertStringContainsString( 'sem token válido', $this->logs[0][1] );
 		self::assertSame( array(), $this->transients );
@@ -307,18 +307,20 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 	}
 
 	public function transientFailures(): array {
+		$floor = QuotationTokenRenewalService::MIN_RETRY_DELAY;
+
 		return array(
 			'429 retry-after seconds'         => array( 429, array( 'retry-after' => '900' ), 900 ),
-			'429 retry-after below floor'     => array( 429, array( 'retry-after' => '20' ), 300 ),
+			'429 retry-after below floor'     => array( 429, array( 'retry-after' => '20' ), $floor ),
 			'429 retry-after above ceiling'   => array( 429, array( 'retry-after' => '999999' ), 86400 ),
-			'429 retry-after negative'        => array( 429, array( 'retry-after' => '-5' ), 300 ),
-			'429 retry-after garbage'         => array( 429, array( 'retry-after' => 'soon' ), 300 ),
+			'429 retry-after negative'        => array( 429, array( 'retry-after' => '-5' ), $floor ),
+			'429 retry-after garbage'         => array( 429, array( 'retry-after' => 'soon' ), $floor ),
 			'429 repeated retry-after header' => array( 429, array( 'retry-after' => array( '600', '700' ) ), 600 ),
-			'503 retry-after 300'             => array( 503, array( 'retry-after' => '300' ), 300 ),
-			'500 without retry-after'         => array( 500, array(), 300 ),
-			'502 without retry-after'         => array( 502, array(), 300 ),
-			'403 from a firewall'             => array( 403, array(), 300 ),
-			'301 redirect not followed'       => array( 301, array( 'location' => 'https://elsewhere.example' ), 300 ),
+			'503 retry-after 300'             => array( 503, array( 'retry-after' => '300' ), $floor ),
+			'500 without retry-after'         => array( 500, array(), $floor ),
+			'502 without retry-after'         => array( 502, array(), $floor ),
+			'403 from a firewall'             => array( 403, array(), $floor ),
+			'301 redirect not followed'       => array( 301, array( 'location' => 'https://elsewhere.example' ), $floor ),
 		);
 	}
 
@@ -331,36 +333,36 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		self::assertSame( $retryAt, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 	}
 
-	public function test_retry_after_past_http_date_uses_five_minute_floor(): void {
+	public function test_retry_after_past_http_date_uses_minimum_delay(): void {
 		$before = time();
 		Functions\when( 'wp_remote_post' )->justReturn( $this->response( 429, '{}', array( 'retry-after' => self::httpDate( $before - 1200 ) ) ) );
 
 		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
-		$this->assertBlockedFor( 300, $before );
+		$this->assertBlockedFor( QuotationTokenRenewalService::MIN_RETRY_DELAY, $before );
 	}
 
-	public function test_transport_error_blocks_for_five_minutes(): void {
+	public function test_transport_error_blocks_for_minimum_delay(): void {
 		Functions\when( 'wp_remote_post' )->justReturn( new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
 		$before = time();
 
 		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION ) );
 
-		$this->assertBlockedFor( 300, $before );
+		$this->assertBlockedFor( QuotationTokenRenewalService::MIN_RETRY_DELAY, $before );
 		self::assertSame( self::CURRENT_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
 		self::assertStringContainsString( 'cURL error 28', $this->logs[0][1] );
 		self::assertStringContainsString( 'trigger=quotation', $this->logs[0][1] );
 		self::assertSame( array(), $this->transients );
 	}
 
-	public function test_quotation_trigger_blocks_five_minutes_even_after_success(): void {
+	public function test_quotation_trigger_blocks_for_minimum_delay_even_after_success(): void {
 		Functions\expect( 'wp_remote_post' )->once()->andReturn( $this->issued( self::NEW_TOKEN, null ) );
 		$before = time();
 
 		self::assertSame( self::NEW_TOKEN, $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION ) );
 		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION ) );
 
-		$this->assertBlockedFor( 300, $before );
+		$this->assertBlockedFor( QuotationTokenRenewalService::MIN_RETRY_DELAY, $before );
 	}
 
 	public function test_quotation_trigger_keeps_longer_block(): void {

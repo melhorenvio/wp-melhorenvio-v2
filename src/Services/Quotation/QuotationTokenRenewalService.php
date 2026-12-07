@@ -14,10 +14,10 @@ final class QuotationTokenRenewalService {
 
 	public const TRIGGER_CRON      = 'cron';
 	public const TRIGGER_QUOTATION = 'quotation';
+	public const MIN_RETRY_DELAY   = 360;
 
 	private const ROUTE            = '/api/wordpress/v1/quotation-token';
 	private const LOCK_TTL         = 60;
-	private const MIN_RETRY_DELAY  = 300;
 	private const LOG_CONTEXT      = array( 'source' => 'melhor-envio-cotacao' );
 	private const TOKEN_PATTERN    = '/^[\x21-\x7E]+$/D';
 	private const HTTP_DATE_FORMAT = 'D, d M Y H:i:s \G\M\T';
