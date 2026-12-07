@@ -4,7 +4,7 @@ Tags: frete, woocommerce, correios, envio, logística
 Requires at least: 4.7
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.9
+Stable tag: 3.1.0
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -98,7 +98,7 @@ Nova versão com painel centralizado e conexão automática da conta Melhor Envi
 
 == Changelog ==
 
-= 3.0.9 =
+= 3.1.0 =
 * O plugin renova sozinho o token de cotação com o Melhor Integrador antes de ele vencer, e também quando a cotação é recusada por token vencido, sem precisar abrir o painel; se a conta não puder ser renovada, um aviso aparece no admin
 * Mudança de comportamento: receber um token de cotação novo não recoloca mais o método Melhor Envio na zona de entrega "Brasil"; isso acontece só ao conectar a conta ou renovar a conexão com o Melhor Integrador
 * No modo Melhor Integrador, o método Melhor Envio é adicionado em todas as zonas de entrega que atendem o Brasil (por exemplo, uma zona só da Bahia), e não apenas na zona "Brasil"; ao desconectar, ele é removido de todas elas
