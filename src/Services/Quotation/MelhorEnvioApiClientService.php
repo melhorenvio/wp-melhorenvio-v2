@@ -8,8 +8,7 @@ use MelhorEnvio\Services\Auth\SecretService;
 
 final class MelhorEnvioApiClientService {
 
-	private const API_URL_OPTION        = 'melhor_envio_integrador_me_api_url';
-	private const TOKEN_RENEWAL_TIMEOUT = 5;
+	private const API_URL_OPTION = 'melhor_envio_integrador_me_api_url';
 
 	private QuotationTokenStore $tokenStore;
 	private QuotationTokenRenewalService $tokenRenewal;
@@ -96,7 +95,7 @@ final class MelhorEnvioApiClientService {
 	private function requestWithRenewedToken( string $rejectedToken, string $fromCep, string $toCep, array $items ): ?array {
 		$this->logger()->debug( 'Token de cotação recusado (HTTP 401); pedindo um novo ao Melhor Integrador.', self::LOG_CONTEXT );
 
-		$renewedToken = $this->tokenRenewal->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, self::TOKEN_RENEWAL_TIMEOUT );
+		$renewedToken = $this->tokenRenewal->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION );
 
 		if ( $renewedToken === null || hash_equals( $rejectedToken, $renewedToken ) ) {
 			return null;

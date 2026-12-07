@@ -106,7 +106,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 			)
 			->andReturn( $this->issued( self::NEW_TOKEN, null ) );
 
-		self::assertSame( self::NEW_TOKEN, $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertSame( self::NEW_TOKEN, $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 	}
 
 	public function test_uses_shared_base_url_without_trailing_slash(): void {
@@ -117,7 +117,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 			->with( 'https://mi.example/api/wordpress/v1/quotation-token', Mockery::on( static fn( $args ) => $args['timeout'] === 5 ) )
 			->andReturn( $this->issued( self::NEW_TOKEN, null ) );
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, 5 );
+		$this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION );
 	}
 
 	public function test_success_saves_token_and_expiry_and_clears_error_state(): void {
@@ -126,7 +126,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ]        = time() - 1;
 		Functions\when( 'wp_remote_post' )->justReturn( $this->issued( self::NEW_TOKEN, '2027-01-31T12:00:00Z' ) );
 
-		$token = $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 );
+		$token = $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
 		self::assertSame( self::NEW_TOKEN, $token );
 		self::assertSame( self::NEW_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
@@ -145,7 +145,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		\WC_Cache_Helper::$calls = array();
 		Functions\when( 'wp_remote_post' )->justReturn( $this->issued( self::NEW_TOKEN, null ) );
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, 5 );
+		$this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION );
 
 		self::assertSame( array( array( 'shipping', true ) ), \WC_Cache_Helper::$calls );
 	}
@@ -154,7 +154,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$jwt = self::jwt( array( 'exp' => 1801396800 ) );
 		Functions\when( 'wp_remote_post' )->justReturn( $this->issued( $jwt, null ) );
 
-		self::assertSame( $jwt, $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertSame( $jwt, $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertSame( 1801396800, $this->options[ QuotationTokenStore::EXPIRES_AT_OPTION ] );
 	}
 
@@ -162,7 +162,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$this->options[ QuotationTokenStore::EXPIRES_AT_OPTION ] = 1801396800;
 		Functions\when( 'wp_remote_post' )->justReturn( $this->issued( 'opaque-token', null ) );
 
-		self::assertSame( 'opaque-token', $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertSame( 'opaque-token', $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertArrayNotHasKey( QuotationTokenStore::EXPIRES_AT_OPTION, $this->options );
 	}
 
@@ -173,7 +173,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		Functions\when( 'wp_remote_post' )->justReturn( $this->response( 200, $body ) );
 		$before = time();
 
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 
 		self::assertSame( self::CURRENT_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
 		$this->assertBlockedFor( 300, $before );
@@ -197,8 +197,8 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 	public function test_unauthorized_marks_secret_as_rejected_and_stops_asking(): void {
 		Functions\expect( 'wp_remote_post' )->once()->andReturn( $this->failure( 401, 'E-TWQ-0087 Segredo inválido.', 'req-401' ) );
 
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, 5 ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION ) );
 
 		self::assertSame( hash( 'sha256', self::SECRET ), $this->options[ QuotationTokenStore::REJECTED_SECRET_HASH_OPTION ] );
 		self::assertSame( QuotationTokenStore::STATE_SECRET_REJECTED, $this->options[ QuotationTokenStore::ERROR_STATE_OPTION ] );
@@ -213,7 +213,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$this->options[ QuotationTokenStore::ERROR_STATE_OPTION ]          = QuotationTokenStore::STATE_SECRET_REJECTED;
 		Functions\expect( 'wp_remote_post' )->once()->andReturn( $this->issued( self::NEW_TOKEN, null ) );
 
-		self::assertSame( self::NEW_TOKEN, $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertSame( self::NEW_TOKEN, $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertArrayNotHasKey( QuotationTokenStore::ERROR_STATE_OPTION, $this->options );
 	}
 
@@ -222,8 +222,8 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		Functions\expect( 'wp_next_scheduled' )->once()->with( QuotationTokenRenewalScheduler::HOOK )->andReturn( $nextRun );
 		Functions\expect( 'wp_remote_post' )->once()->andReturn( $this->failure( 409, 'E-TWQ-0088 Loja sem conta.', 'req-409' ) );
 
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 
 		self::assertSame( QuotationTokenStore::STATE_STORE_NOT_LINKED, $this->options[ QuotationTokenStore::ERROR_STATE_OPTION ] );
 		self::assertSame( $nextRun, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
@@ -239,7 +239,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		Functions\when( 'wp_remote_post' )->justReturn( $this->failure( 409, 'E-TWQ-0089', 'req' ) );
 		$before = time();
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 );
+		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
 		$this->assertBlockedFor( DAY_IN_SECONDS, $before );
 	}
@@ -258,7 +258,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		Functions\when( 'wp_remote_post' )->justReturn( $this->response( $status, '{"error":{"message":"Tente mais tarde.","request_id":"req-x"}}', $headers ) );
 		$before = time();
 
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 
 		self::assertSame( self::CURRENT_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
 		self::assertArrayNotHasKey( QuotationTokenStore::ERROR_STATE_OPTION, $this->options );
@@ -286,7 +286,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$retryAt = time() + 1200;
 		Functions\when( 'wp_remote_post' )->justReturn( $this->response( 429, '{}', array( 'retry-after' => self::httpDate( $retryAt ) ) ) );
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 );
+		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
 		self::assertSame( $retryAt, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 	}
@@ -295,7 +295,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$before = time();
 		Functions\when( 'wp_remote_post' )->justReturn( $this->response( 429, '{}', array( 'retry-after' => self::httpDate( $before - 1200 ) ) ) );
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 );
+		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
 		$this->assertBlockedFor( 300, $before );
 	}
@@ -304,7 +304,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		Functions\when( 'wp_remote_post' )->justReturn( new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
 		$before = time();
 
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, 5 ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION ) );
 
 		$this->assertBlockedFor( 300, $before );
 		self::assertSame( self::CURRENT_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
@@ -317,8 +317,8 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		Functions\expect( 'wp_remote_post' )->once()->andReturn( $this->issued( self::NEW_TOKEN, null ) );
 		$before = time();
 
-		self::assertSame( self::NEW_TOKEN, $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, 5 ) );
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, 5 ) );
+		self::assertSame( self::NEW_TOKEN, $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION ) );
 
 		$this->assertBlockedFor( 300, $before );
 	}
@@ -328,7 +328,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		Functions\when( 'wp_next_scheduled' )->justReturn( $nextRun );
 		Functions\when( 'wp_remote_post' )->justReturn( $this->failure( 409, 'E-TWQ-0088', 'req' ) );
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, 5 );
+		$this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION );
 
 		self::assertSame( $nextRun, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 	}
@@ -336,7 +336,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 	public function test_cron_trigger_success_does_not_block(): void {
 		Functions\when( 'wp_remote_post' )->justReturn( $this->issued( self::NEW_TOKEN, null ) );
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 );
+		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
 		self::assertArrayNotHasKey( QuotationTokenStore::BLOCKED_UNTIL_OPTION, $this->options );
 	}
@@ -345,7 +345,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$this->transients[ QuotationTokenStore::LOCK_TRANSIENT ] = 1;
 		Functions\expect( 'wp_remote_post' )->never();
 
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION, 5 ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION ) );
 		self::assertSame( 1, $this->transients[ QuotationTokenStore::LOCK_TRANSIENT ], 'Lock held by someone else must stay.' );
 	}
 
@@ -358,7 +358,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 			}
 		);
 
-		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 );
+		$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
 		self::assertSame( array(), $this->transients );
 	}
@@ -367,7 +367,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] = time() + 120;
 		Functions\expect( 'wp_remote_post' )->never();
 
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertSame( array(), $this->transients );
 	}
 
@@ -378,7 +378,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		$this->options = array_merge( $this->options, $overrides );
 		Functions\expect( 'wp_remote_post' )->never();
 
-		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertSame( array(), $this->transients );
 	}
 
@@ -408,7 +408,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 
 		for ( $attempt = 0; $attempt < 4; $attempt++ ) {
 			unset( $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
-			$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 );
+			$this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 		}
 
 		self::assertCount( 4, $this->logs );

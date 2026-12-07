@@ -21,6 +21,10 @@ final class QuotationTokenRenewalService {
 	private const LOG_CONTEXT      = array( 'source' => 'melhor-envio-cotacao' );
 	private const TOKEN_PATTERN    = '/^[\x21-\x7E]+$/D';
 	private const HTTP_DATE_FORMAT = 'D, d M Y H:i:s \G\M\T';
+	private const TIMEOUTS         = array(
+		self::TRIGGER_CRON      => 10,
+		self::TRIGGER_QUOTATION => 5,
+	);
 
 	private SecretService $secrets;
 	private QuotationTokenStore $tokenStore;
@@ -30,7 +34,7 @@ final class QuotationTokenRenewalService {
 		$this->tokenStore = $tokenStore;
 	}
 
-	public function renew( string $trigger, int $timeout ): ?string {
+	public function renew( string $trigger ): ?string {
 		$secret = $this->secrets->getSecret();
 
 		if ( ! PluginModeService::isIntegradorMode() || $secret === null || $this->tokenStore->isSecretRejected( $secret ) ) {
@@ -50,7 +54,7 @@ final class QuotationTokenRenewalService {
 		}
 
 		try {
-			$token = $this->requestToken( $secret, $trigger, $timeout, $now );
+			$token = $this->requestToken( $secret, $trigger, $now );
 
 			if ( $trigger === self::TRIGGER_QUOTATION ) {
 				$this->tokenStore->blockUntil( max( (int) $this->tokenStore->blockedUntil(), $now + self::MIN_RETRY_DELAY ) );
@@ -62,7 +66,7 @@ final class QuotationTokenRenewalService {
 		}
 	}
 
-	private function requestToken( string $secret, string $trigger, int $timeout, int $now ): ?string {
+	private function requestToken( string $secret, string $trigger, int $now ): ?string {
 		$response = wp_remote_post(
 			MelhorIntegradorBaseUrl::get() . self::ROUTE,
 			array(
@@ -73,7 +77,7 @@ final class QuotationTokenRenewalService {
 					'X-ME-Store-Url'      => (string) get_option( 'home' ),
 				),
 				'body'        => '',
-				'timeout'     => $timeout,
+				'timeout'     => self::TIMEOUTS[ $trigger ],
 				'redirection' => 0,
 			)
 		);

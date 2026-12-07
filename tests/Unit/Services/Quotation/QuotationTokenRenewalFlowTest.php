@@ -252,7 +252,7 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		$this->givenResponses( $this->response( 429, '{}', array( 'retry-after' => $retryAfter ) ) );
 		$before = time();
 
-		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 
 		$blockedUntil = $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ];
 		self::assertGreaterThanOrEqual( $before + $expectedDelay, $blockedUntil );
@@ -276,7 +276,7 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		$before = time();
 		$this->givenResponses( $this->response( 503, '{}', array( 'retry-after' => gmdate( 'D, d M Y H:i:s', $before + 3 * DAY_IN_SECONDS ) . ' GMT' ) ) );
 
-		$this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 );
+		$this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 
 		self::assertGreaterThanOrEqual( $before + DAY_IN_SECONDS, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
 		self::assertLessThanOrEqual( time() + DAY_IN_SECONDS, $this->options[ QuotationTokenStore::BLOCKED_UNTIL_OPTION ] );
@@ -289,16 +289,16 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 			$this->issued( 'renewed-token-fixture', null )
 		);
 
-		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertStringContainsString( 'notice-warning', $this->renderNotice() );
 		self::assertFalse( $this->optionAutoload[ QuotationTokenStore::REJECTED_SECRET_HASH_OPTION ] );
 		self::assertFalse( $this->optionAutoload[ QuotationTokenStore::ERROR_STATE_OPTION ] );
 
-		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertCount( 1, $this->requests, 'Mesmo secret recusado não volta ao MI.' );
 
 		$this->options['melhor_envio_integrador_secret'] = 'base64:bm92by1zZWdyZWRvLWZpY3RpY2lv';
-		self::assertSame( 'renewed-token-fixture', $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertSame( 'renewed-token-fixture', $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 
 		self::assertSame( 'base64:bm92by1zZWdyZWRvLWZpY3RpY2lv', $this->requests[1]['args']['headers']['X-ME-Secret'] );
 		self::assertArrayNotHasKey( QuotationTokenStore::REJECTED_SECRET_HASH_OPTION, $this->options );
@@ -313,7 +313,7 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 			$this->issued( 'cron-token-fixture', null )
 		);
 
-		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertTrue( $this->store->isBlocked( time() ) );
 		self::assertStringContainsString( 'não está vinculada', $this->renderNotice() );
 
@@ -328,13 +328,13 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 		self::assertSame( '', $this->renderNotice() );
 		self::assertSame( array(), \WC_Shipping_Zone::$instances, 'Push não mexe em zona.' );
 
-		self::assertSame( 'cron-token-fixture', $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertSame( 'cron-token-fixture', $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 	}
 
 	public function test_cron_renewal_returning_current_token_keeps_cached_rates(): void {
 		$this->givenResponses( $this->issued( self::OLD_TOKEN, null ) );
 
-		self::assertSame( self::OLD_TOKEN, $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertSame( self::OLD_TOKEN, $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertSame( array(), \WC_Cache_Helper::$calls );
 	}
 
@@ -355,7 +355,7 @@ final class QuotationTokenRenewalFlowTest extends TestCase {
 	public function test_rejects_issued_token_with_trailing_newline(): void {
 		$this->givenResponses( $this->issued( "token-fixture\n", null ) );
 
-		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, 10 ) );
+		self::assertNull( $this->renewal->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertSame( self::OLD_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
 	}
 

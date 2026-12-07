@@ -11,8 +11,6 @@ final class QuotationTokenRenewalScheduler {
 
 	public const HOOK = 'melhor_envio_integrador_quotation_token_renewal';
 
-	private const RENEWAL_TIMEOUT = 10;
-
 	private QuotationTokenStore $tokenStore;
 	private QuotationTokenRenewalService $tokenRenewal;
 	private SecretService $secrets;
@@ -57,7 +55,7 @@ final class QuotationTokenRenewalScheduler {
 			return;
 		}
 
-		$this->tokenRenewal->renew( QuotationTokenRenewalService::TRIGGER_CRON, self::RENEWAL_TIMEOUT );
+		$this->tokenRenewal->renew( QuotationTokenRenewalService::TRIGGER_CRON );
 	}
 
 	public function unschedule(): void {
