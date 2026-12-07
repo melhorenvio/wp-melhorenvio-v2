@@ -94,7 +94,7 @@ final class QuotationTokenRenewalService {
 		$body   = is_array( $body ) ? $body : array();
 
 		if ( $status === 200 ) {
-			return $this->handleIssued( $body, $trigger, $now );
+			return $this->handleIssued( $body, $secret, $trigger, $now );
 		}
 
 		$error   = is_array( $body['error'] ?? null ) ? $body['error'] : array();
@@ -130,7 +130,7 @@ final class QuotationTokenRenewalService {
 		return null;
 	}
 
-	private function handleIssued( array $body, string $trigger, int $now ): ?string {
+	private function handleIssued( array $body, string $secret, string $trigger, int $now ): ?string {
 		$data      = is_array( $body['data'] ?? null ) ? $body['data'] : array();
 		$token     = $data['quotation_token'] ?? null;
 		$expiresAt = $data['expires_at'] ?? null;
@@ -139,6 +139,11 @@ final class QuotationTokenRenewalService {
 		if ( ! is_string( $token ) || ! preg_match( self::TOKEN_PATTERN, $token ) ) {
 			$this->tokenStore->blockUntil( $now + self::MIN_RETRY_DELAY );
 			$this->log( 'error', 'Renovação do token de cotação respondeu sem token válido.', $trigger, $details );
+			return null;
+		}
+
+		if ( ! hash_equals( $secret, (string) QuotationTokenStore::readFresh( SecretService::OPTION_NAME ) ) ) {
+			$this->log( 'debug', 'Token de cotação descartado: o secret mudou durante a renovação.', $trigger, $details );
 			return null;
 		}
 

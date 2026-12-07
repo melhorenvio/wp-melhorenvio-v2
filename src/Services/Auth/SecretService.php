@@ -6,7 +6,7 @@ namespace MelhorEnvio\Services\Auth;
 
 final class SecretService {
 
-	private const OPTION_NAME = 'melhor_envio_integrador_secret';
+	public const OPTION_NAME = 'melhor_envio_integrador_secret';
 
 	public function getSecret(): ?string {
 		$secret = get_option( self::OPTION_NAME );

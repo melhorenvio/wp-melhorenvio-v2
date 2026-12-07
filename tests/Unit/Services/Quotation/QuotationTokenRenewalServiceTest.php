@@ -166,6 +166,21 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		self::assertArrayNotHasKey( QuotationTokenStore::EXPIRES_AT_OPTION, $this->options );
 	}
 
+	public function test_discards_issued_token_when_store_disconnects_during_renewal(): void {
+		Functions\when( 'wp_remote_post' )->alias(
+			function () {
+				$this->writtenByAnotherRequest[ SecretService::OPTION_NAME ] = null;
+				return $this->issued( self::NEW_TOKEN, null );
+			}
+		);
+
+		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
+
+		self::assertSame( self::CURRENT_TOKEN, $this->options[ QuotationTokenStore::TOKEN_OPTION ] );
+		self::assertSame( array(), $this->transients );
+		self::assertSame( 'debug', $this->logs[0][0] );
+	}
+
 	/**
 	 * @dataProvider responsesWithoutToken
 	 */
