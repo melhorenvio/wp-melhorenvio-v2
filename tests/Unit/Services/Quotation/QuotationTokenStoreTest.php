@@ -9,6 +9,7 @@ use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Tests\Concerns\BuildsJwt;
 use MelhorEnvio\Tests\Concerns\InMemoryOptions;
 use MelhorEnvio\Tests\TestCase;
+use Mockery;
 
 require_once dirname( __DIR__, 3 ) . '/Stubs/Extra/PluginModeServiceTest.php';
 
@@ -267,6 +268,26 @@ final class QuotationTokenStoreTest extends TestCase {
 			$this->options
 		);
 		self::assertSame( array(), $this->transients );
+	}
+
+	public function test_read_fresh_skips_the_request_option_cache(): void {
+		$this->options[ QuotationTokenStore::TOKEN_OPTION ]                 = 'cached-token';
+		$this->writtenByAnotherRequest[ QuotationTokenStore::TOKEN_OPTION ] = 'fresh-token';
+
+		self::assertSame( 'fresh-token', QuotationTokenStore::readFresh( QuotationTokenStore::TOKEN_OPTION ) );
+		self::assertSame( 'cached-token', $this->store->getToken() );
+	}
+
+	public function test_read_fresh_queries_the_options_table(): void {
+		$wpdb          = Mockery::mock();
+		$wpdb->options = 'wp_options';
+		$wpdb->expects( 'prepare' )
+			->with( 'SELECT option_value FROM wp_options WHERE option_name = %s LIMIT 1', QuotationTokenStore::TOKEN_OPTION )
+			->andReturn( 'prepared' );
+		$wpdb->expects( 'get_var' )->with( 'prepared' )->andReturn( '' );
+		$GLOBALS['wpdb'] = $wpdb;
+
+		self::assertNull( QuotationTokenStore::readFresh( QuotationTokenStore::TOKEN_OPTION ) );
 	}
 
 	public function test_delete_token(): void {

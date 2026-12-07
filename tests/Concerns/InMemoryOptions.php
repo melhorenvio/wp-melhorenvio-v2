@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MelhorEnvio\Tests\Concerns;
 
 use Brain\Monkey\Functions;
+use Mockery;
 
 trait InMemoryOptions {
 
@@ -16,7 +17,19 @@ trait InMemoryOptions {
 
 	protected array $optionAutoload = array();
 
+	protected array $writtenByAnotherRequest = array();
+
 	protected function fakeOptionsAndTransients(): void {
+		$wpdb          = Mockery::mock();
+		$wpdb->options = 'wp_options';
+		$wpdb->allows( 'prepare' )->andReturnUsing( static fn( string $query, string $option ): string => $option );
+		$wpdb->allows( 'get_var' )->andReturnUsing(
+			function ( string $option ) {
+				return array_key_exists( $option, $this->writtenByAnotherRequest ) ? $this->writtenByAnotherRequest[ $option ] : ( $this->options[ $option ] ?? null );
+			}
+		);
+		$GLOBALS['wpdb'] = $wpdb;
+
 		Functions\when( 'get_option' )->alias(
 			function ( $name, $default = false ) {
 				return array_key_exists( $name, $this->options ) ? $this->options[ $name ] : $default;
