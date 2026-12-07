@@ -21,6 +21,7 @@ final class QuotationTokenRenewalService {
 	private const LOG_CONTEXT      = array( 'source' => 'melhor-envio-cotacao' );
 	private const TOKEN_PATTERN    = '/^[\x21-\x7E]+$/D';
 	private const HTTP_DATE_FORMAT = 'D, d M Y H:i:s \G\M\T';
+	private const NOT_LINKED_CODE  = 'E-TWQ-0088';
 	private const TIMEOUTS         = array(
 		self::TRIGGER_CRON      => 10,
 		self::TRIGGER_QUOTATION => 5,
@@ -110,10 +111,15 @@ final class QuotationTokenRenewalService {
 		}
 
 		if ( $status === 409 ) {
-			$nextRun = wp_next_scheduled( QuotationTokenRenewalScheduler::HOOK );
+			$nextRun      = wp_next_scheduled( QuotationTokenRenewalScheduler::HOOK );
+			$untilNextRun = is_int( $nextRun ) && $nextRun > $now ? $nextRun : $now + DAY_IN_SECONDS;
+			$notLinked    = strpos( $details['mi_message'], self::NOT_LINKED_CODE ) === 0;
 
-			$this->tokenStore->markNotLinked();
-			$this->tokenStore->blockUntil( is_int( $nextRun ) && $nextRun > $now ? $nextRun : $now + DAY_IN_SECONDS );
+			if ( $notLinked ) {
+				$this->tokenStore->markNotLinked();
+			}
+
+			$this->tokenStore->blockUntil( $notLinked || $trigger === self::TRIGGER_CRON ? $untilNextRun : $now + HOUR_IN_SECONDS );
 			$this->log( 'error', 'Loja sem conta Melhor Envio vinculada ao renovar o token de cotação.', $trigger, $details );
 			return null;
 		}

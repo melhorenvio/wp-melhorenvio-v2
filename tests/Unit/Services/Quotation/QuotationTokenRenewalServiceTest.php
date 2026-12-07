@@ -220,7 +220,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 	public function test_conflict_marks_store_not_linked_until_next_cron_run(): void {
 		$nextRun = time() + 3600;
 		Functions\expect( 'wp_next_scheduled' )->once()->with( QuotationTokenRenewalScheduler::HOOK )->andReturn( $nextRun );
-		Functions\expect( 'wp_remote_post' )->once()->andReturn( $this->failure( 409, 'E-TWQ-0088 Loja sem conta.', 'req-409' ) );
+		Functions\expect( 'wp_remote_post' )->once()->andReturn( $this->failure( 409, 'E-TWQ-0088: A loja não tem conta Melhor Envio vinculada no Melhor Integrador.', 'req-409' ) );
 
 		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
 		self::assertNull( $this->service->renew( QuotationTokenRenewalService::TRIGGER_CRON ) );
@@ -248,6 +248,31 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 		return array(
 			'not scheduled'   => array( false ),
 			'overdue run'     => array( -60 ),
+		);
+	}
+
+	/**
+	 * @dataProvider conflictsWithoutLinkLoss
+	 */
+	public function test_conflict_without_link_loss_keeps_notice_off( string $trigger, string $message, int $expectedDelay ): void {
+		Functions\when( 'wp_next_scheduled' )->justReturn( time() + 7200 );
+		Functions\when( 'wp_remote_post' )->justReturn( $this->failure( 409, $message, 'req' ) );
+		$before = time();
+
+		self::assertNull( $this->service->renew( $trigger ) );
+
+		self::assertArrayNotHasKey( QuotationTokenStore::ERROR_STATE_OPTION, $this->options );
+		$this->assertBlockedFor( $expectedDelay, $before );
+	}
+
+	public function conflictsWithoutLinkLoss(): array {
+		$rejected = 'E-TWQ-0089: O Melhor Envio recusou o vínculo da loja com a conta.';
+
+		return array(
+			'grant rejected on quotation' => array( QuotationTokenRenewalService::TRIGGER_QUOTATION, $rejected, HOUR_IN_SECONDS ),
+			'unknown code on quotation'   => array( QuotationTokenRenewalService::TRIGGER_QUOTATION, 'Conflito.', HOUR_IN_SECONDS ),
+			'code not at the start'       => array( QuotationTokenRenewalService::TRIGGER_QUOTATION, 'Falha E-TWQ-0088', HOUR_IN_SECONDS ),
+			'grant rejected on cron'      => array( QuotationTokenRenewalService::TRIGGER_CRON, $rejected, 7200 ),
 		);
 	}
 
