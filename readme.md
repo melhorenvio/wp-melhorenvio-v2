@@ -4,7 +4,7 @@ Tags: frete, woocommerce, correios, envio, logística
 Requires at least: 4.7
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.8
+Stable tag: 3.1.0
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -97,6 +97,19 @@ Acesse nossa [central de ajuda](https://centraldeajuda.melhorenvio.com.br/hc/pt-
 Nova versão com painel centralizado e conexão automática da conta Melhor Envio, sem necessidade de gerar token manualmente. Lojas na versão legado continuam funcionando e podem migrar pelo painel.
 
 == Changelog ==
+
+= 3.1.0 =
+* Renova sozinho o token de cotação com o Melhor Integrador antes de vencer, sem depender de o lojista abrir o painel; mostra aviso no admin quando a renovação é recusada
+* Receber um token novo (no login ou na renovação) não recoloca mais o método Melhor Envio na zona "Brasil"; isso acontece só ao conectar a conta
+* Adiciona o método Melhor Envio em todas as zonas de entrega que cobrem o Brasil (ex.: zonas por estado), não só na zona "Brasil"
+* A loja passa para o modo Melhor Integrador ao salvar as primeiras configurações no painel, sem precisar clicar em "Migrar"
+* O checkout passa a seguir as configurações de campos do painel: quais documentos pedir (CPF, CNPJ ou ambos) e se Número e Bairro são obrigatórios
+* Usa a dimensão padrão da versão legado quando a configuração nova não tem uma, convertendo a unidade da loja para cm/kg
+* "Não exibir calculadora" da versão legado passa a ser migrado como calculadora desligada
+* Lê a chave da NF-e emitida pelo plugin WebmaniaBR e adiciona o filtro `melhorenvio_invoice_key` para outros emissores
+* Ao salvar a chave ou o XML da NF-e no pedido, o Melhor Integrador é avisado na hora, sem esperar a fila do WooCommerce
+* O banner de migração informa que a versão atual será descontinuada em janeiro de 2027
+* Declara compatibilidade com WordPress 7.2
 
 = 3.0.8 =
 * Corrige o loop de webhooks order.updated em lojas com HPOS: ler um pedido pela API REST não salva mais o pedido, e as marcas de controle do plugin são gravadas sem disparar novas atualizações
