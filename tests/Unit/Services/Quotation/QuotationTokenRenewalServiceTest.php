@@ -170,7 +170,7 @@ final class QuotationTokenRenewalServiceTest extends TestCase {
 	public function test_discards_issued_token_when_store_disconnects_during_renewal(): void {
 		Functions\when( 'wp_remote_post' )->alias(
 			function () {
-				$this->writtenByAnotherRequest[ SecretService::OPTION_NAME ] = null;
+				$this->writtenByAnotherRequest['melhor_envio_integrador_secret'] = null;
 				return $this->issued( self::NEW_TOKEN, null );
 			}
 		);

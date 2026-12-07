@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use MelhorEnvio\Services\Admin\PluginModeService;
 use MelhorEnvio\Services\Auth\SecretService;
+use MelhorEnvio\Support\FreshOption;
 use MelhorEnvio\Support\MelhorIntegradorBaseUrl;
 
 final class QuotationTokenRenewalService {
@@ -124,7 +125,7 @@ final class QuotationTokenRenewalService {
 			return null;
 		}
 
-		if ( $status === 429 && QuotationTokenStore::readFresh( QuotationTokenStore::TOKEN_OPTION ) !== $this->tokenStore->getToken() ) {
+		if ( $status === 429 && FreshOption::get( QuotationTokenStore::TOKEN_OPTION ) !== $this->tokenStore->getToken() ) {
 			$this->log( 'debug', 'Renovação do token de cotação limitada logo depois de outra renovação.', $trigger, $details );
 			return null;
 		}
@@ -147,7 +148,7 @@ final class QuotationTokenRenewalService {
 			return null;
 		}
 
-		if ( ! hash_equals( $secret, (string) QuotationTokenStore::readFresh( SecretService::OPTION_NAME ) ) ) {
+		if ( ! hash_equals( $secret, (string) $this->secrets->getFreshSecret() ) ) {
 			$this->log( 'debug', 'Token de cotação descartado: o secret mudou durante a renovação.', $trigger, $details );
 			return null;
 		}

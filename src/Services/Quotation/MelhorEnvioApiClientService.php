@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MelhorEnvio\Services\Quotation;
 
 use MelhorEnvio\Services\Auth\SecretService;
+use MelhorEnvio\Support\FreshOption;
 
 final class MelhorEnvioApiClientService {
 
@@ -96,7 +97,7 @@ final class MelhorEnvioApiClientService {
 		$this->logger()->debug( 'Token de cotação recusado (HTTP 401); pedindo um novo ao Melhor Integrador.', self::LOG_CONTEXT );
 
 		$renewedToken = $this->tokenRenewal->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION )
-			?? QuotationTokenStore::readFresh( QuotationTokenStore::TOKEN_OPTION );
+			?? FreshOption::get( QuotationTokenStore::TOKEN_OPTION );
 
 		if ( $renewedToken === null || hash_equals( $rejectedToken, $renewedToken ) ) {
 			return null;

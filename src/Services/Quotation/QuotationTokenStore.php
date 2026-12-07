@@ -44,14 +44,6 @@ final class QuotationTokenStore {
 		}
 	}
 
-	public static function readFresh( string $option ): ?string {
-		global $wpdb;
-
-		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", $option ) );
-
-		return is_string( $value ) && $value !== '' ? $value : null;
-	}
-
 	public function deleteToken(): void {
 		delete_option( self::TOKEN_OPTION );
 	}
