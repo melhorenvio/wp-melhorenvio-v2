@@ -110,8 +110,6 @@ final class MelhorEnvioApiClientService {
 	/**
 	 * Chama o endpoint de cotação e devolve o status HTTP (0 em erro de requisição) e o corpo
 	 * decodificado, ou null no corpo quando a requisição falha, retorna status diferente de 200 ou JSON inválido.
-	 *
-	 * @return array{0: int, 1: array|null}
 	 */
 	private function requestQuotations( string $token, string $fromCep, string $toCep, array $items ): array {
 		$payload = array(
