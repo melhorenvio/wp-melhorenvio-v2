@@ -128,7 +128,7 @@ Os valores padrão funcionam para desenvolvimento local:
 | `WORDPRESS_URL` | `https://cotacao.localhost` | Padrão OK |
 | `WORDPRESS_SITEURL` | `https://cotacao.localhost` | Padrão OK |
 | `WORDPRESS_HOME` | `https://cotacao.localhost` | Padrão OK |
-| `MELHOR_INTEGRADOR_BASE_URL` | `https://app.localhost/wp` | Padrão OK |
+| `MELHOR_INTEGRADOR_BASE_URL` | `https://app.localhost` | Padrão OK |
 | `WORDPRESS_ADMIN_USER` | `melhorenvio` | Padrão OK |
 | `WORDPRESS_ADMIN_PASSWORD` | `melhorenvio` | Padrão OK |
 | `WWWUSER` / `WWWGROUP` | Herdado do shell (Passo 1) | **Obrigatório** |
@@ -200,6 +200,8 @@ sudo update-ca-certificates
 > Reinicie o navegador completamente após instalar. No Chrome/Edge no Windows, encerre o processo pelo gerenciador de tarefas se necessário.
 
 > **Requisições do WordPress para o Caddy:** o container não confia na CA interna do Caddy. O mu-plugin de dev `docker/mu-plugins/melhor-envio-dev-ssl.php` (montado pelo `compose.yml`, fora do pacote do plugin) desliga a verificação SSL **somente** para hosts `*.localhost` e `*.me.test`. Recrie o container (`docker compose up -d wordpress`) para montá-lo.
+
+> **Chamadas do WordPress para `*.localhost`:** o cURL do container leva qualquer `*.localhost` para 127.0.0.1. O mu-plugin de dev `docker/mu-plugins/melhor-envio-dev-hosts.php` conecta essas chamadas ao Caddy pelo alias `*.me.test`, mantendo o host original. Assim a mesma `MELHOR_INTEGRADOR_BASE_URL=https://app.localhost` serve ao iframe no navegador e à renovação do token de cotação feita pelo servidor (`wp cron event run melhor_envio_integrador_quotation_token_renewal`).
 
 ---
 

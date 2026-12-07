@@ -6,6 +6,7 @@ namespace MelhorEnvio\Tests\Unit\Http\Controllers\Frontend;
 
 use Brain\Monkey\Functions;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
@@ -40,7 +41,7 @@ final class ProductShippingCalculatorControllerTest extends TestCase {
 			'melhor_envio_integrador_quotation_token' => 'token',
 		);
 
-		$this->controller = new ProductShippingCalculatorController( new IntegradorSettingsService() );
+		$this->controller = new ProductShippingCalculatorController( new IntegradorSettingsService(), new QuotationTokenStore() );
 	}
 
 	protected function tearDown(): void {

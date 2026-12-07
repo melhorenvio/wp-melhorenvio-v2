@@ -7,14 +7,21 @@ namespace MelhorEnvio\Tests\Unit\Http\Controllers\Auth;
 use Brain\Monkey\Functions;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Services\Auth\SecretService;
-use MelhorEnvio\Services\Shipping\ShippingZoneService;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
+use MelhorEnvio\Tests\Concerns\BuildsJwt;
+use MelhorEnvio\Tests\Concerns\InMemoryOptions;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
 use WC_Shipping_Zone;
 use WC_Shipping_Zones;
 use WP_REST_Request;
 
+require_once dirname( __DIR__, 4 ) . '/Stubs/Extra/PluginModeServiceTest.php';
+
 final class QuotationTokenControllerTest extends TestCase {
+
+	use BuildsJwt;
+	use InMemoryOptions;
 
 	private const TOKEN_OPTION  = 'melhor_envio_integrador_quotation_token';
 	private const SECRET_OPTION = 'melhor_envio_integrador_secret';
@@ -23,7 +30,12 @@ final class QuotationTokenControllerTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->controller = new QuotationTokenController( new SecretService(), new ShippingZoneService() );
+		$this->controller = new QuotationTokenController( new SecretService(), new QuotationTokenStore() );
+	}
+
+	protected function tearDown(): void {
+		$this->restoreWpdb();
+		parent::tearDown();
 	}
 
 	public function test_register_hooks_route_registration_into_rest_api_init(): void {
@@ -71,73 +83,77 @@ final class QuotationTokenControllerTest extends TestCase {
 		self::assertFalse( call_user_func( $args['permission_callback'], $this->requestWithSecret( 'base64:abc' ) ) );
 	}
 
-	public function test_handle_request_saves_token_and_registers_shipping_method_in_new_brazil_zone(): void {
-		Functions\when( 'get_option' )->justReturn( 'legacy' );
-		Functions\expect( 'update_option' )->once()->with( self::TOKEN_OPTION, 'token-123' );
+	public function test_handle_request_saves_token_with_expiry_from_jwt_and_clears_error_state(): void {
+		$this->fakeOptionsAndTransients();
+		$token         = self::jwt( array( 'exp' => 1801396800 ) );
+		$this->options = array(
+			QuotationTokenStore::TOKEN_OPTION                => 'old-token',
+			QuotationTokenStore::ERROR_STATE_OPTION          => QuotationTokenStore::STATE_SECRET_REJECTED,
+			QuotationTokenStore::REJECTED_SECRET_HASH_OPTION => 'hash',
+			QuotationTokenStore::BLOCKED_UNTIL_OPTION        => time() + 300,
+		);
 
-		$response = $this->controller->handleRequest( $this->requestWithToken( 'token-123' ) );
+		$response = $this->controller->handleRequest( $this->requestWithToken( $token ) );
 
 		self::assertSame( 200, $response->get_status() );
 		self::assertSame( array( 'message' => 'Quotation token saved successfully.' ), $response->get_data() );
-
-		self::assertCount( 1, WC_Shipping_Zone::$instances );
-		$zone = WC_Shipping_Zone::$instances[0];
-		self::assertSame( 'Brasil', $zone->zone_name );
-		self::assertTrue( $zone->saved );
-		self::assertSame( array( 'melhor_envio' ), $zone->added_methods );
+		self::assertSame(
+			array(
+				QuotationTokenStore::TOKEN_OPTION      => $token,
+				QuotationTokenStore::EXPIRES_AT_OPTION => 1801396800,
+			),
+			$this->options
+		);
 	}
 
-	public function test_handle_request_adds_method_to_existing_brazil_zone(): void {
+	public function test_handle_request_with_new_token_invalidates_cached_shipping_rates(): void {
+		$this->fakeOptionsAndTransients();
+		$this->options[ QuotationTokenStore::TOKEN_OPTION ] = 'old-token';
+		\WC_Cache_Helper::$calls = array();
+
+		$this->controller->handleRequest( $this->requestWithToken( 'new-token' ) );
+
+		self::assertSame( array( array( 'shipping', true ) ), \WC_Cache_Helper::$calls );
+	}
+
+	public function test_handle_request_with_same_token_keeps_cached_shipping_rates(): void {
+		$this->fakeOptionsAndTransients();
+		$this->options[ QuotationTokenStore::TOKEN_OPTION ] = 'same-token';
+		\WC_Cache_Helper::$calls = array();
+
+		$this->controller->handleRequest( $this->requestWithToken( 'same-token' ) );
+
+		self::assertSame( array(), \WC_Cache_Helper::$calls );
+	}
+
+	public function test_handle_request_deletes_expiry_of_token_without_exp(): void {
+		$this->fakeOptionsAndTransients();
+		$this->options[ QuotationTokenStore::EXPIRES_AT_OPTION ] = 1801396800;
+
+		$this->controller->handleRequest( $this->requestWithToken( 'opaque-token' ) );
+
+		self::assertSame( array( QuotationTokenStore::TOKEN_OPTION => 'opaque-token' ), $this->options );
+	}
+
+	public function test_handle_request_does_not_create_brazil_zone(): void {
+		$this->fakeOptionsAndTransients();
+
+		$this->controller->handleRequest( $this->requestWithToken( 'token-123' ) );
+
+		self::assertSame( array(), WC_Shipping_Zone::$instances );
+	}
+
+	public function test_handle_request_does_not_touch_existing_brazil_zone(): void {
+		$this->fakeOptionsAndTransients();
 		WC_Shipping_Zone::$records[4] = array(
 			'locations' => array( (object) array( 'type' => 'country', 'code' => 'BR' ) ),
 			'methods'   => array( (object) array( 'id' => 'flat_rate', 'instance_id' => 1 ) ),
 		);
 		WC_Shipping_Zones::$zones     = array( array( 'id' => 4 ) );
-		Functions\when( 'get_option' )->justReturn( 'legacy' );
-		Functions\when( 'update_option' )->justReturn( true );
 
 		$this->controller->handleRequest( $this->requestWithToken( 'token-123' ) );
 
-		self::assertCount( 1, WC_Shipping_Zone::$instances );
-		self::assertSame( array( 'melhor_envio' ), WC_Shipping_Zone::$instances[0]->added_methods );
-	}
-
-	public function test_handle_request_in_integrador_mode_adds_method_to_every_brazil_zone_after_reconnect(): void {
-		WC_Shipping_Zone::$records[4] = array(
-			'locations' => array( (object) array( 'type' => 'country', 'code' => 'BR' ) ),
-			'methods'   => array(),
-		);
-		WC_Shipping_Zone::$records[5] = array(
-			'locations' => array( (object) array( 'type' => 'state', 'code' => 'BR:BA' ) ),
-			'methods'   => array( (object) array( 'id' => 'flat_rate', 'instance_id' => 1 ) ),
-		);
-		WC_Shipping_Zones::$zones     = array( array( 'id' => 4 ), array( 'id' => 5 ) );
-		Functions\when( 'get_option' )->justReturn( 'integrador' );
-		Functions\when( 'update_option' )->justReturn( true );
-
-		$this->controller->handleRequest( $this->requestWithToken( 'token-123' ) );
-
-		self::assertSame( array( 'melhor_envio' ), array_column( WC_Shipping_Zone::$records[4]['methods'], 'id' ) );
-		self::assertSame( array( 'flat_rate', 'melhor_envio' ), array_column( WC_Shipping_Zone::$records[5]['methods'], 'id' ) );
-	}
-
-	public function test_handle_request_in_legacy_mode_only_adds_method_to_brazil_zone(): void {
-		WC_Shipping_Zone::$records[4] = array(
-			'locations' => array( (object) array( 'type' => 'country', 'code' => 'BR' ) ),
-			'methods'   => array(),
-		);
-		WC_Shipping_Zone::$records[5] = array(
-			'locations' => array( (object) array( 'type' => 'state', 'code' => 'BR:BA' ) ),
-			'methods'   => array(),
-		);
-		WC_Shipping_Zones::$zones     = array( array( 'id' => 4 ), array( 'id' => 5 ) );
-		Functions\when( 'get_option' )->justReturn( 'legacy' );
-		Functions\when( 'update_option' )->justReturn( true );
-
-		$this->controller->handleRequest( $this->requestWithToken( 'token-123' ) );
-
-		self::assertSame( array( 'melhor_envio' ), array_column( WC_Shipping_Zone::$records[4]['methods'], 'id' ) );
-		self::assertSame( array(), WC_Shipping_Zone::$records[5]['methods'] );
+		self::assertSame( array(), WC_Shipping_Zone::$instances );
 	}
 
 	private function captureRouteArgs(): array {

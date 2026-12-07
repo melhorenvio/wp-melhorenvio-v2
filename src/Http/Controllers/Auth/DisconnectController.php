@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace MelhorEnvio\Http\Controllers\Auth;
 
 use MelhorEnvio\Services\Auth\SecretService;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Services\Shipping\ShippingZoneService;
 use MelhorEnvio\Services\Webhook\MelhorIntegradorWebhookService;
 use MelhorEnvio\Http\Controllers\Concerns\ValidatesAuthentication;
@@ -22,14 +24,22 @@ final class DisconnectController extends RestEndpointContract {
 
 	private MelhorIntegradorWebhookService $webhookService;
 
+	private QuotationTokenStore $tokenStore;
+
+	private QuotationTokenRenewalScheduler $tokenRenewalScheduler;
+
 	public function __construct(
 		SecretService $secretManager,
 		ShippingZoneService $shippingZoneSetup,
-		MelhorIntegradorWebhookService $webhookService
+		MelhorIntegradorWebhookService $webhookService,
+		QuotationTokenStore $tokenStore,
+		QuotationTokenRenewalScheduler $tokenRenewalScheduler
 	) {
-		$this->secretManager     = $secretManager;
-		$this->shippingZoneSetup = $shippingZoneSetup;
-		$this->webhookService    = $webhookService;
+		$this->secretManager         = $secretManager;
+		$this->shippingZoneSetup     = $shippingZoneSetup;
+		$this->webhookService        = $webhookService;
+		$this->tokenStore            = $tokenStore;
+		$this->tokenRenewalScheduler = $tokenRenewalScheduler;
 	}
 
 	public function registerRoute(): void {
@@ -46,7 +56,9 @@ final class DisconnectController extends RestEndpointContract {
 
 	public function handleRequest(): WP_REST_Response {
 		$this->secretManager->deleteSecret();
-		delete_option( 'melhor_envio_integrador_quotation_token' );
+		$this->tokenStore->deleteToken();
+		$this->tokenStore->clearRenewalState();
+		$this->tokenRenewalScheduler->unschedule();
 		$this->shippingZoneSetup->removeMethod();
 		$this->deleteMelhorEnvioWebhooks();
 

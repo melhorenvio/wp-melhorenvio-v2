@@ -17,7 +17,7 @@ services:
       WORDPRESS_DEBUG: ${WORDPRESS_DEBUG:-1}
       WORDPRESS_SITEURL: ${WORDPRESS_SITEURL:-http://localhost:${WORDPRESS_PORT:-8000}}
       WORDPRESS_HOME: ${WORDPRESS_HOME:-http://localhost:${WORDPRESS_PORT:-8000}}
-      # Lida pelo AdminPage via getenv para montar a URL do iframe.
+      # Lida pelo AdminPage (iframe) e pela renovação do token de cotação (servidor).
       MELHOR_INTEGRADOR_BASE_URL: ${MELHOR_INTEGRADOR_BASE_URL:-https://app.localhost}
       # Proxy awareness para TLS terminado pelo caddy (HTTPS .localhost).
       WORDPRESS_CONFIG_EXTRA: |
