@@ -18,8 +18,18 @@ final class ShipmentEventService {
 
 	private ShipmentEventRegistry $registry;
 
-	public function __construct( ShipmentEventRegistry $registry ) {
-		$this->registry = $registry;
+	private ShipmentOrderData $orderData;
+
+	public function __construct( ShipmentEventRegistry $registry, ShipmentOrderData $orderData ) {
+		$this->registry  = $registry;
+		$this->orderData = $orderData;
+	}
+
+	/**
+	 * Um e-mail por evento e código de rastreio: etiqueta nova (reenvio) com outro código avisa de novo.
+	 */
+	public function isNotified( \WC_Order $order, string $event ): bool {
+		return in_array( $this->notificationKey( $order, $event ), $this->getNotifiedEvents( $order ), true );
 	}
 
 	/**
@@ -29,14 +39,14 @@ final class ShipmentEventService {
 		$order = $this->findOrder( $orderId, $event );
 
 		// Backend pode reenviar o mesmo evento (retries, re-sync de rastreio): notifica uma vez só.
-		if ( $order === null || in_array( $event, $this->getNotifiedEvents( $order ), true ) ) {
+		if ( $order === null || $this->isNotified( $order, $event ) ) {
 			return false;
 		}
 
 		$notifiedEvents = $this->getNotifiedEvents( $order );
 
 		// Marca antes de notificar: uma falha no envio não deve gerar notificação duplicada no retry.
-		$notifiedEvents[] = $event;
+		$notifiedEvents[] = $this->notificationKey( $order, $event );
 		$order->update_meta_data( self::NOTIFIED_EVENTS_META, $notifiedEvents );
 
 		OrderMetaPersister::saveWithoutTouchingOrder( $order );
@@ -54,6 +64,10 @@ final class ShipmentEventService {
 		$order = wc_get_order( $orderId );
 
 		return $order instanceof \WC_Order ? $order : null;
+	}
+
+	private function notificationKey( \WC_Order $order, string $event ): string {
+		return $event . ':' . $this->orderData->getTrackingCode( $order );
 	}
 
 	/**

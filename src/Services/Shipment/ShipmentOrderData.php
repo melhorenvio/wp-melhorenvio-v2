@@ -18,8 +18,29 @@ final class ShipmentOrderData {
 	// Gravada no item de frete pelo método de envio do integrador (MelhorEnvioShippingService).
 	private const CARRIER_ITEM_META = 'me_company_name';
 
+	private const TRACKER_HOST = 'melhorrastreio.com.br';
+	private const TRACKER_URL  = 'https://melhorrastreio.com.br/rastreio/';
+
 	public function getTrackingCode( \WC_Order $order ): string {
 		return trim( (string) $order->get_meta( self::TRACKING_CODE_META, true ) );
+	}
+
+	/**
+	 * Link do Melhor Rastreio. Pedidos atualizados antes da correção do backend podem ter na meta a
+	 * URL de impressão da etiqueta: qualquer link fora do Melhor Rastreio é trocado pelo montado a
+	 * partir do código.
+	 */
+	public function getTrackingUrl( \WC_Order $order ): string {
+		$url  = trim( (string) $order->get_meta( self::TRACKING_URL_META, true ) );
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+
+		if ( $host === self::TRACKER_HOST || substr( $host, -strlen( '.' . self::TRACKER_HOST ) ) === '.' . self::TRACKER_HOST ) {
+			return $url;
+		}
+
+		$code = $this->getTrackingCode( $order );
+
+		return $code !== '' ? self::TRACKER_URL . rawurlencode( $code ) : '';
 	}
 
 	/**
@@ -28,7 +49,7 @@ final class ShipmentOrderData {
 	public function build( \WC_Order $order, string $event ): array {
 		return array(
 			'tracking_code' => $this->getTrackingCode( $order ),
-			'tracking_url'  => (string) $order->get_meta( self::TRACKING_URL_META, true ),
+			'tracking_url'  => $this->getTrackingUrl( $order ),
 			'carrier'       => $this->getCarrier( $order ),
 			'event'         => $event,
 			'posted_at'     => (string) $order->get_meta( self::POSTED_AT_META, true ),

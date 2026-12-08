@@ -29,11 +29,12 @@ final class ShipmentEmailControllerTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 		Functions\stubTranslationFunctions();
 
 		$registry         = new ShipmentEventRegistry();
 		$orderData        = new ShipmentOrderData();
-		$this->controller = new ShipmentEmailController( $registry, $orderData, new ShipmentEventService( $registry ) );
+		$this->controller = new ShipmentEmailController( $registry, $orderData, new ShipmentEventService( $registry, $orderData ) );
 	}
 
 	public function test_register_hooks_accepts_two_args_from_wc(): void {
@@ -63,9 +64,30 @@ final class ShipmentEmailControllerTest extends TestCase {
 	}
 
 	public function test_adds_valid_template_classes_when_order_has_tracking_code(): void {
+		$this->givenMailer( array( 'posted', 'delivered', 'problem' ) );
+
 		$classes = $this->controller->addValidTemplateClasses( array( 'WC_Email_Customer_Invoice' ), $this->mockOrder( 'AA123456789BR' ) );
 
 		self::assertSame( array_merge( array( 'WC_Email_Customer_Invoice' ), self::OUR_KEYS ), $classes );
+	}
+
+	public function test_disabled_emails_are_not_valid_templates(): void {
+		$this->givenMailer( array() );
+
+		$classes = $this->controller->addValidTemplateClasses( array( 'WC_Email_Customer_Invoice' ), $this->mockOrder( 'AA123456789BR' ) );
+
+		self::assertSame( array( 'WC_Email_Customer_Invoice', 'MelhorEnvio_ShipmentPostedEmail' ), $classes, 'Entregue e problema vêm desligados por padrão.' );
+	}
+
+	public function test_event_already_emailed_with_the_same_code_is_not_a_valid_template(): void {
+		$this->givenMailer( array( 'posted', 'delivered' ) );
+
+		$classes = $this->controller->addValidTemplateClasses(
+			array(),
+			$this->mockOrder( 'AA123456789BR', array( 'posted:AA123456789BR', 'delivered:OLD000000BR' ) )
+		);
+
+		self::assertSame( array( 'MelhorEnvio_ShipmentDeliveredEmail' ), $classes );
 	}
 
 	public function test_does_not_add_template_classes_without_tracking_code(): void {
@@ -122,6 +144,8 @@ final class ShipmentEmailControllerTest extends TestCase {
 	 * @dataProvider templateIds
 	 */
 	public function test_wc_route_resolves_our_template_ids_for_order_with_tracking( string $templateId, string $class ): void {
+		$this->givenMailer( array( 'posted', 'delivered', 'problem' ) );
+
 		$available = $this->availableTemplatesLikeWc( $this->mockOrder( 'AA123456789BR' ) );
 
 		$matching = array_filter(
@@ -177,7 +201,7 @@ final class ShipmentEmailControllerTest extends TestCase {
 			array( 'melhor_envio_shipment_posted', 'melhor_envio_shipment_delivered' ),
 			array_column( \WC_Email::$sent, 'id' )
 		);
-		self::assertSame( array( 'posted', 'delivered' ), $meta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
+		self::assertSame( array( 'posted:AA123456789BR', 'delivered:AA123456789BR' ), $meta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
 	}
 
 	/**
@@ -225,11 +249,35 @@ final class ShipmentEmailControllerTest extends TestCase {
 	}
 
 	/**
+	 * @param string[] $enabledEvents
+	 */
+	private function givenMailer( array $enabledEvents ): void {
+		foreach ( $enabledEvents as $event ) {
+			\WC_Email::$seed_settings[ 'melhor_envio_shipment_' . $event ] = array( 'enabled' => 'yes' );
+		}
+
+		$mailer = Mockery::mock();
+		$mailer->allows( 'get_emails' )->andReturn( $this->controller->registerEmailClasses( array() ) );
+		$wc = Mockery::mock();
+		$wc->allows( 'mailer' )->andReturn( $mailer );
+		Functions\when( 'WC' )->justReturn( $wc );
+	}
+
+	/**
+	 * @param string[] $notified
 	 * @return \Mockery\MockInterface&\WC_Order
 	 */
-	private function mockOrder( string $trackingCode ) {
+	private function mockOrder( string $trackingCode, array $notified = array() ) {
 		$order = Mockery::mock( 'WC_Order' );
-		$order->allows( 'get_meta' )->with( ShipmentOrderData::TRACKING_CODE_META, true )->andReturn( $trackingCode );
+		$order->allows( 'get_meta' )->andReturnUsing(
+			static function ( string $key ) use ( $trackingCode, $notified ) {
+				if ( ShipmentOrderData::TRACKING_CODE_META === $key ) {
+					return $trackingCode;
+				}
+
+				return ShipmentEventService::NOTIFIED_EVENTS_META === $key ? $notified : '';
+			}
+		);
 
 		return $order;
 	}
