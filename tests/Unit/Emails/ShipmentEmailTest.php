@@ -91,6 +91,30 @@ final class ShipmentEmailTest extends TestCase {
 		self::assertStringContainsString( 'Obrigado por comprar na Loja Teste!', $content );
 	}
 
+	public function test_html_intro_escapes_customer_data(): void {
+		$this->stubTemplateRendering();
+
+		$email = new ShipmentPostedEmail();
+		$email->trigger( $this->mockOrder( '', '<a href="https://evil.test">Rastreie aqui</a>' ) );
+
+		$content = \WC_Email::$sent[0]['content'];
+
+		self::assertStringNotContainsString( '<a href="https://evil.test">', $content );
+		self::assertStringContainsString( '&lt;a href=&quot;https://evil.test&quot;&gt;', $content );
+		self::assertSame( '<a href="https://evil.test">Rastreie aqui</a>', $email->format_string( '{customer_name}' ), 'Os placeholders voltam ao valor original depois do HTML.' );
+	}
+
+	public function test_trigger_logs_and_does_not_send_without_billing_email(): void {
+		$logger = Mockery::mock( 'WC_Logger' );
+		$logger->expects( 'info' )->once()->with( Mockery::pattern( '/melhor_envio_shipment_posted.*pedido 123/' ), array( 'source' => 'melhor-envio' ) );
+		Functions\when( 'wc_get_logger' )->justReturn( $logger );
+
+		$email = new ShipmentPostedEmail();
+		$email->trigger( $this->mockOrder( '', 'Maria', '' ) );
+
+		self::assertCount( 0, \WC_Email::$sent );
+	}
+
 	public function test_plain_template_renders_tracking(): void {
 		$this->stubTemplateRendering();
 
@@ -126,7 +150,7 @@ final class ShipmentEmailTest extends TestCase {
 	/**
 	 * @return \Mockery\MockInterface&\WC_Order
 	 */
-	private function mockOrder( string $carrier ) {
+	private function mockOrder( string $carrier, string $firstName = 'Maria', string $billingEmail = 'comprador@example.com' ) {
 		$meta = array(
 			ShipmentOrderData::TRACKING_CODE_META => self::TRACKING_CODE,
 			ShipmentOrderData::TRACKING_URL_META  => self::TRACKING_URL,
@@ -142,8 +166,9 @@ final class ShipmentEmailTest extends TestCase {
 			}
 		);
 		$order->allows( 'get_shipping_methods' )->andReturn( array( $shippingItem ) );
-		$order->allows( 'get_billing_email' )->andReturn( 'comprador@example.com' );
-		$order->allows( 'get_billing_first_name' )->andReturn( 'Maria' );
+		$order->allows( 'get_billing_email' )->andReturn( $billingEmail );
+		$order->allows( 'get_billing_first_name' )->andReturn( $firstName );
+		$order->allows( 'get_id' )->andReturn( 123 );
 		$order->allows( 'get_order_number' )->andReturn( '1001' );
 		$order->allows( 'get_date_created' )->andReturn( new \DateTimeImmutable( '2026-10-20' ) );
 

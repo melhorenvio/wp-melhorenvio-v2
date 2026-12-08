@@ -24,9 +24,12 @@ final class ShipmentEventServiceTest extends TestCase {
 	/** @var array<string, mixed> */
 	private array $savedMeta = array();
 
+	private bool $orderSaveDisabledDuringMetaSave = false;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Functions\stubTranslationFunctions();
+		Functions\stubEscapeFunctions();
 
 		$this->service = new ShipmentEventService( new ShipmentEventRegistry() );
 	}
@@ -38,6 +41,7 @@ final class ShipmentEventServiceTest extends TestCase {
 		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
 
 		self::assertSame( array( 'posted' ), $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
+		self::assertTrue( $this->orderSaveDisabledDuringMetaSave, 'A marca deve ser gravada sem salvar o pedido (HPOS: sem order.updated).' );
 		self::assertCount( 1, \WC_Email::$sent );
 		self::assertSame( 'comprador@example.com', \WC_Email::$sent[0]['to'] );
 		self::assertSame( 'melhor_envio_shipment_posted', \WC_Email::$sent[0]['id'] );
@@ -122,7 +126,12 @@ final class ShipmentEventServiceTest extends TestCase {
 				$this->savedMeta[ $key ] = $value;
 			}
 		);
-		$order->allows( 'save_meta_data' );
+		$order->allows( 'save_meta_data' )->andReturnUsing(
+			function (): void {
+				$this->orderSaveDisabledDuringMetaSave = false !== has_filter( 'woocommerce_orders_table_datastore_should_save_after_meta_change' );
+			}
+		);
+		$order->shouldNotReceive( 'save' );
 		$order->allows( 'get_billing_email' )->andReturn( 'comprador@example.com' );
 		$order->allows( 'get_billing_first_name' )->andReturn( 'Maria' );
 		$order->allows( 'get_order_number' )->andReturn( '1001' );

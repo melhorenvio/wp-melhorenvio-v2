@@ -93,8 +93,16 @@ abstract class AbstractShipmentEmail extends \WC_Email {
 			$this->prepare( $order );
 		}
 
-		if ( $this->object instanceof \WC_Order && $this->is_enabled() && $this->get_recipient() ) {
-			$this->send( $this->get_recipient(), $this->get_subject(), $this->get_content(), $this->get_headers(), $this->get_attachments() );
+		// A rota send_email do WC não respeita o liga/desliga do e-mail; a checagem é nossa.
+		if ( $this->object instanceof \WC_Order && $this->is_enabled() ) {
+			if ( $this->get_recipient() ) {
+				$this->send( $this->get_recipient(), $this->get_subject(), $this->get_content(), $this->get_headers(), $this->get_attachments() );
+			} else {
+				wc_get_logger()->info(
+					sprintf( 'E-mail de rastreio "%s" não enviado: pedido %d sem e-mail do comprador.', $this->id, $this->object->get_id() ),
+					array( 'source' => 'melhor-envio' )
+				);
+			}
 		}
 
 		$this->restore_locale();
@@ -131,12 +139,32 @@ abstract class AbstractShipmentEmail extends \WC_Email {
 		return wc_get_template_html( $this->template_plain, $this->getTemplateArgs( true ), '', $this->template_base );
 	}
 
+	/**
+	 * Dados do comprador (nome, transportadora...) entram em HTML que passa por wp_kses_post,
+	 * que mantém links: os valores dos placeholders precisam sair escapados.
+	 */
+	private function withEscapedPlaceholders( callable $format ): string {
+		$placeholders       = $this->placeholders;
+		$this->placeholders = array_map(
+			static function ( $value ): string {
+				return esc_html( (string) $value );
+			},
+			$placeholders
+		);
+
+		try {
+			return (string) $format();
+		} finally {
+			$this->placeholders = $placeholders;
+		}
+	}
+
 	private function getTemplateArgs( bool $plainText ): array {
 		return array(
 			'order'              => $this->object,
 			'email_heading'      => $this->get_heading(),
-			'intro'              => $this->format_string( $this->getDefaultIntro() ),
-			'additional_content' => $this->get_additional_content(),
+			'intro'              => $plainText ? $this->format_string( $this->getDefaultIntro() ) : $this->withEscapedPlaceholders( fn() => $this->format_string( $this->getDefaultIntro() ) ),
+			'additional_content' => $plainText ? $this->get_additional_content() : $this->withEscapedPlaceholders( fn() => $this->get_additional_content() ),
 			'event'              => $this->getEvent(),
 			'shipment_status'    => $this->placeholders['{shipment_status}'],
 			'tracking_code'      => $this->shipment['tracking_code'] ?? '',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MelhorEnvio\Services\Shipment;
 
 use MelhorEnvio\Emails\AbstractShipmentEmail;
+use MelhorEnvio\Services\Order\OrderMetaPersister;
 
 /**
  * Processa um evento de envio (postado, entregue, problema...) de um pedido: deduplica e
@@ -22,9 +23,6 @@ final class ShipmentEventService {
 	}
 
 	/**
-	 * O e-mail só sai se estiver habilitado em WooCommerce > Configurações > E-mails,
-	 * porque a rota do WC não checa isso.
-	 *
 	 * @return bool false quando o pedido não existe, o evento é desconhecido ou já foi notificado.
 	 */
 	public function handle( int $orderId, string $event ): bool {
@@ -49,8 +47,7 @@ final class ShipmentEventService {
 		$notifiedEvents[] = $event;
 		$order->update_meta_data( self::NOTIFIED_EVENTS_META, $notifiedEvents );
 
-		// save_meta_data() em vez de save(): não dispara woocommerce_update_order (webhooks order.updated).
-		$order->save_meta_data();
+		OrderMetaPersister::saveWithoutTouchingOrder( $order );
 
 		$this->sendEmail( $order, $event );
 
@@ -74,7 +71,7 @@ final class ShipmentEventService {
 		$emails = WC()->mailer()->get_emails();
 		$email  = $emails[ $this->registry->emailKey( $event ) ] ?? null;
 
-		if ( ! $email instanceof AbstractShipmentEmail || ! $email->is_enabled() ) {
+		if ( ! $email instanceof AbstractShipmentEmail ) {
 			return;
 		}
 
