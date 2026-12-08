@@ -10,9 +10,6 @@
 		'.wc-block-components-address-form__melhor-envio-cotacao-billing-document input',
 	].join( ', ' );
 
-	// Injetado pelo CheckoutFieldsController::enqueueBlocksAssets: 'both' | 'cpf_only' | 'cnpj_only'.
-	var DOCUMENT_TYPE = ( window.meCheckoutBlocks && window.meCheckoutBlocks.documentType ) || 'both';
-
 	function isDocumentField( el ) {
 		return !! ( el && el.matches && el.matches( FIELD_SELECTOR ) );
 	}
@@ -53,18 +50,10 @@
 		}
 
 		var input  = event.target;
-		var masked;
-
-		if ( DOCUMENT_TYPE === 'cpf_only' ) {
-			masked = applyCpfMask( input.value );
-		} else if ( DOCUMENT_TYPE === 'cnpj_only' ) {
-			masked = applyCnpjMask( input.value );
-		} else {
-			var clean = getClean( input.value );
-			masked    = ( /[A-Z]/.test( clean ) || clean.length > 11 )
-				? applyCnpjMask( input.value )
-				: applyCpfMask( input.value );
-		}
+		var clean  = getClean( input.value );
+		var masked = ( /[A-Z]/.test( clean ) || clean.length > 11 )
+			? applyCnpjMask( input.value )
+			: applyCpfMask( input.value );
 
 		if ( masked !== input.value ) {
 			input.value = masked;

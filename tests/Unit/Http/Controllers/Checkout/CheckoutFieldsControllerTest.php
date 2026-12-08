@@ -6,7 +6,6 @@ namespace MelhorEnvio\Tests\Unit\Http\Controllers\Checkout;
 
 use Brain\Monkey\Functions;
 use MelhorEnvio\Http\Controllers\Checkout\CheckoutFieldsController;
-use MelhorEnvio\Services\Settings\IntegradorSettingsService;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
 
@@ -37,9 +36,7 @@ final class CheckoutFieldsControllerTest extends TestCase {
 		Functions\when( 'sanitize_text_field' )->returnArg();
 		Functions\when( 'wp_unslash' )->returnArg();
 
-		$this->givenCheckoutSettings( null );
-
-		$this->controller = new CheckoutFieldsController( new IntegradorSettingsService() );
+		$this->controller = new CheckoutFieldsController();
 	}
 
 	public function test_register_hooks_classic_and_blocks_checkout(): void {
@@ -72,7 +69,7 @@ final class CheckoutFieldsControllerTest extends TestCase {
 	}
 
 	public function test_ensure_blocks_phone_required_skips_update_when_already_required(): void {
-		Functions\when( 'get_option' )->alias( static fn ( $key ) => $key === 'woocommerce_checkout_phone_field' ? 'required' : false );
+		Functions\expect( 'get_option' )->with( 'woocommerce_checkout_phone_field' )->andReturn( 'required' );
 		Functions\expect( 'update_option' )->never();
 
 		$this->controller->ensureBlocksPhoneRequired();
@@ -658,39 +655,10 @@ final class CheckoutFieldsControllerTest extends TestCase {
 		Functions\expect( 'wp_enqueue_style' )
 			->once()
 			->with( 'me-checkout-blocks', MELHORENVIO_URL . '/assets/css/me-checkout-blocks.css', array(), MELHORENVIO_VERSION );
-		Functions\expect( 'wp_add_inline_script' )
-			->once()
-			->with( 'me-checkout-blocks', 'window.meCheckoutBlocks = {"documentType":"both"};', 'before' );
 
 		$this->controller->enqueueBlocksAssets();
 
 		$this->assertMockExpectationsMet();
-	}
-
-	/**
-	 * @dataProvider documentTypes
-	 */
-	public function test_enqueue_blocks_assets_passes_configured_document_type_to_mask( string $documentType ): void {
-		$this->defineAssetConstants();
-		$this->givenCheckoutSettings( array( 'document_type' => $documentType ) );
-		Functions\when( 'is_checkout' )->justReturn( true );
-		Functions\when( 'wp_enqueue_script' )->justReturn( null );
-		Functions\when( 'wp_enqueue_style' )->justReturn( null );
-		Functions\expect( 'wp_add_inline_script' )
-			->once()
-			->with( 'me-checkout-blocks', 'window.meCheckoutBlocks = {"documentType":"' . $documentType . '"};', 'before' );
-
-		$this->controller->enqueueBlocksAssets();
-
-		$this->assertMockExpectationsMet();
-	}
-
-	public function documentTypes(): array {
-		return array(
-			'both'      => array( 'both' ),
-			'cpf only'  => array( 'cpf_only' ),
-			'cnpj only' => array( 'cnpj_only' ),
-		);
 	}
 
 	public function test_enqueue_blocks_assets_skips_non_checkout_pages(): void {
@@ -729,199 +697,6 @@ final class CheckoutFieldsControllerTest extends TestCase {
 	public function test_enqueue_assets_skips_non_checkout_pages(): void {
 		Functions\when( 'is_checkout' )->justReturn( false );
 		Functions\expect( 'wp_add_inline_script' )->never();
-
-		$this->controller->enqueueAssets();
-
-		$this->assertMockExpectationsMet();
-	}
-
-	/*
-	 * Checkout settings (document_type / require_number / require_neighborhood)
-	 */
-
-	public function test_add_document_fields_in_cpf_only_mode_shows_only_required_cpf(): void {
-		$this->givenCheckoutSettings( array( 'document_type' => 'cpf_only' ) );
-		$_POST['billing_persontype'] = '2';
-
-		$fields = $this->controller->addDocumentFields( array( 'billing' => array() ) );
-
-		self::assertArrayNotHasKey( 'billing_persontype', $fields['billing'] );
-		self::assertArrayNotHasKey( 'billing_cnpj', $fields['billing'] );
-		self::assertTrue( $fields['billing']['billing_cpf']['required'] );
-	}
-
-	public function test_add_document_fields_in_cnpj_only_mode_shows_only_required_cnpj(): void {
-		$this->givenCheckoutSettings( array( 'document_type' => 'cnpj_only' ) );
-
-		$fields = $this->controller->addDocumentFields( array( 'billing' => array() ) );
-
-		self::assertArrayNotHasKey( 'billing_persontype', $fields['billing'] );
-		self::assertArrayNotHasKey( 'billing_cpf', $fields['billing'] );
-		self::assertTrue( $fields['billing']['billing_cnpj']['required'] );
-	}
-
-	public function test_add_document_fields_without_saved_checkout_keeps_both_documents(): void {
-		$this->givenCheckoutSettings( array() );
-
-		$fields = $this->controller->addDocumentFields( array( 'billing' => array() ) );
-
-		self::assertArrayHasKey( 'billing_persontype', $fields['billing'] );
-		self::assertArrayHasKey( 'billing_cpf', $fields['billing'] );
-		self::assertArrayHasKey( 'billing_cnpj', $fields['billing'] );
-	}
-
-	public function test_add_address_fields_follow_require_settings(): void {
-		$this->givenCheckoutSettings( array( 'require_number' => false, 'require_neighborhood' => false ) );
-
-		$fields = $this->controller->addAddressFields( array( 'billing' => array(), 'shipping' => array() ) );
-
-		foreach ( array( 'billing', 'shipping' ) as $group ) {
-			self::assertFalse( $fields[ $group ][ $group . '_number' ]['required'] );
-			self::assertFalse( $fields[ $group ][ $group . '_neighborhood' ]['required'] );
-		}
-	}
-
-	public function test_add_address_fields_can_require_only_number(): void {
-		$this->givenCheckoutSettings( array( 'require_number' => true, 'require_neighborhood' => false ) );
-
-		$fields = $this->controller->addAddressFields( array( 'billing' => array(), 'shipping' => array() ) );
-
-		self::assertTrue( $fields['billing']['billing_number']['required'] );
-		self::assertFalse( $fields['billing']['billing_neighborhood']['required'] );
-	}
-
-	public function test_validate_fields_in_cpf_only_mode_validates_cpf_regardless_of_posted_person_type(): void {
-		$this->givenCheckoutSettings( array( 'document_type' => 'cpf_only' ) );
-		$this->givenValidCheckoutPost(
-			array(
-				'billing_persontype' => '2',
-				'billing_cpf'        => '529.982.247-24',
-				'billing_cnpj'       => self::VALID_CNPJ,
-			)
-		);
-		$this->collectNotices();
-
-		$this->controller->validateFields();
-
-		self::assertSame( array( 'CPF inválido.' ), $this->notices );
-	}
-
-	public function test_validate_fields_in_cnpj_only_mode_validates_cnpj_without_person_type(): void {
-		$this->givenCheckoutSettings( array( 'document_type' => 'cnpj_only' ) );
-		$this->givenValidCheckoutPost( array( 'billing_cpf' => '', 'billing_cnpj' => '11.222.333/0001-82' ) );
-		unset( $_POST['billing_persontype'] );
-		$this->collectNotices();
-
-		$this->controller->validateFields();
-
-		self::assertSame( array( 'CNPJ inválido.' ), $this->notices );
-	}
-
-	public function test_validate_fields_in_cnpj_only_mode_accepts_valid_cnpj(): void {
-		$this->givenCheckoutSettings( array( 'document_type' => 'cnpj_only' ) );
-		$this->givenValidCheckoutPost( array( 'billing_cpf' => '', 'billing_cnpj' => '12.ABC.345/01DE-35' ) );
-		unset( $_POST['billing_persontype'] );
-		$this->collectNotices();
-
-		$this->controller->validateFields();
-
-		self::assertSame( array(), $this->notices );
-	}
-
-	/**
-	 * @dataProvider singleDocumentModes
-	 */
-	public function test_save_fields_in_single_document_mode_stores_coherent_person_type( string $documentType, string $personType ): void {
-		$this->givenCheckoutSettings( array( 'document_type' => $documentType ) );
-		$_POST = array( 'billing_persontype' => '9' );
-
-		$this->controller->saveFields( $this->orderCollectingMeta() );
-
-		self::assertSame( $personType, $this->savedMeta['_billing_persontype'] );
-	}
-
-	public function singleDocumentModes(): array {
-		return array(
-			'cpf only'  => array( 'cpf_only', '1' ),
-			'cnpj only' => array( 'cnpj_only', '2' ),
-		);
-	}
-
-	/**
-	 * @dataProvider blocksDocumentFieldByMode
-	 */
-	public function test_register_blocks_checkout_field_adapts_label_and_length_to_mode( string $documentType, string $label, int $maxLength ): void {
-		$this->givenCheckoutSettings( array( 'document_type' => $documentType ) );
-
-		$field = $this->registerDocumentField();
-
-		self::assertSame( $label, $field['label'] );
-		self::assertSame( $maxLength, $field['attributes']['maxLength'] );
-		self::assertTrue( $field['required'] );
-	}
-
-	public function blocksDocumentFieldByMode(): array {
-		return array(
-			'both'      => array( 'both', 'CPF / CNPJ', 18 ),
-			'cpf only'  => array( 'cpf_only', 'CPF', 14 ),
-			'cnpj only' => array( 'cnpj_only', 'CNPJ', 18 ),
-		);
-	}
-
-	/**
-	 * @dataProvider blocksDocumentValidationByMode
-	 */
-	public function test_document_field_validator_follows_mode( string $documentType, string $document, ?string $message ): void {
-		$this->givenCheckoutSettings( array( 'document_type' => $documentType ) );
-		$field = $this->registerDocumentField();
-
-		$error = $field['validate_callback']( $document );
-
-		if ( $message === null ) {
-			self::assertNull( $error );
-			return;
-		}
-
-		self::assertInstanceOf( \WP_Error::class, $error );
-		self::assertSame( $message, $error->get_error_message() );
-	}
-
-	public function blocksDocumentValidationByMode(): array {
-		return array(
-			'cpf only accepts cpf'         => array( 'cpf_only', self::VALID_CPF, null ),
-			'cpf only rejects cnpj'        => array( 'cpf_only', self::VALID_CNPJ, 'CPF inválido.' ),
-			'cpf only asks for cpf'        => array( 'cpf_only', '', 'Informe um CPF.' ),
-			'cnpj only accepts cnpj'       => array( 'cnpj_only', self::VALID_ALPHA_CNPJ, null ),
-			'cnpj only rejects cpf'        => array( 'cnpj_only', self::VALID_CPF, 'CNPJ inválido.' ),
-			'cnpj only asks for cnpj'      => array( 'cnpj_only', '', 'Informe um CNPJ.' ),
-			'both accepts cpf'             => array( 'both', self::VALID_CPF, null ),
-			'both accepts cnpj'            => array( 'both', self::VALID_CNPJ, null ),
-		);
-	}
-
-	public function test_register_blocks_address_fields_follow_require_settings(): void {
-		$this->givenCheckoutSettings( array( 'require_number' => false, 'require_neighborhood' => true ) );
-		$this->collectRegisteredFields();
-
-		$this->controller->registerBlocksAddressFields();
-
-		$required = array_column( $this->registeredFields, 'required', 'id' );
-		self::assertFalse( $required[ self::NUMBER_FIELD_ID ] );
-		self::assertTrue( $required[ self::NEIGHBORHOOD_FIELD_ID ] );
-	}
-
-	public function test_classic_inline_script_skips_toggle_without_person_type_select(): void {
-		Functions\when( 'is_checkout' )->justReturn( true );
-		Functions\expect( 'wp_add_inline_script' )
-			->once()
-			->with(
-				'woocommerce',
-				Mockery::on(
-					static function ( $script ): bool {
-						return strpos( $script, "if (!$('#billing_persontype').length) return;" ) !== false;
-					}
-				)
-			);
 
 		$this->controller->enqueueAssets();
 
@@ -979,21 +754,6 @@ final class CheckoutFieldsControllerTest extends TestCase {
 	/*
 	 * Helpers
 	 */
-
-	/**
-	 * Stubs the 'melhor_envio_integrador_settings' option. null = option never saved.
-	 *
-	 * @param array<string, mixed>|null $checkout
-	 */
-	private function givenCheckoutSettings( ?array $checkout ): void {
-		$options = $checkout === null ? array() : array( 'melhor_envio_integrador_settings' => array( 'checkout' => $checkout ) );
-
-		Functions\when( 'get_option' )->alias(
-			static function ( $key, $default = false ) use ( $options ) {
-				return array_key_exists( $key, $options ) ? $options[ $key ] : $default;
-			}
-		);
-	}
 
 	private function givenValidCheckoutPost( array $overrides ): void {
 		$_POST = array_merge(
