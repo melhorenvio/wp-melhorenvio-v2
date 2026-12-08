@@ -249,6 +249,46 @@ if ( ! class_exists( 'WC_Shipping_Method' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WC_Meta_Data' ) ) {
+	/**
+	 * Minimal WC_Meta_Data: same change tracking as WooCommerce (data x current_data, strict compare).
+	 * new WC_Meta_Data( array( 'id' => 10, 'key' => 'k', 'value' => 'v' ) ); $meta->value = 'x';
+	 */
+	class WC_Meta_Data {
+
+		private array $current_data;
+
+		private array $data;
+
+		public function __construct( array $meta = array() ) {
+			$this->current_data = $meta;
+			$this->data         = $meta;
+		}
+
+		public function __set( $key, $value ) {
+			$this->current_data[ $key ] = $value;
+		}
+
+		public function __isset( $key ) {
+			return array_key_exists( $key, $this->current_data );
+		}
+
+		public function __get( $key ) {
+			return $this->current_data[ $key ] ?? null;
+		}
+
+		public function get_changes() {
+			$changes = array();
+			foreach ( $this->current_data as $id => $value ) {
+				if ( ! array_key_exists( $id, $this->data ) || $value !== $this->data[ $id ] ) {
+					$changes[ $id ] = $value;
+				}
+			}
+			return $changes;
+		}
+	}
+}
+
 if ( ! class_exists( 'WC_Email' ) ) {
 	/**
 	 * Base class for src/Emails. Seed settings per email id before instantiation:

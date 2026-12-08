@@ -30,6 +30,7 @@ final class ShipmentEmailControllerTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Functions\stubTranslationFunctions();
+		Functions\when( 'get_option' )->justReturn( 'integrador' );
 
 		$registry         = new ShipmentEventRegistry();
 		$orderData        = new ShipmentOrderData();

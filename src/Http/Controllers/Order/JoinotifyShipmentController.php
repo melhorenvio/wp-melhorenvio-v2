@@ -119,7 +119,15 @@ final class JoinotifyShipmentController implements ControllerInterface {
 			return;
 		}
 
-		joinotify_dispatch_trigger( $this->registry->templateId( $event ), self::CONTEXT, array( 'order_id' => $order->get_id() ) );
+		// Falha do Joinotify não pode impedir os demais listeners do hook genérico.
+		try {
+			joinotify_dispatch_trigger( $this->registry->templateId( $event ), self::CONTEXT, array( 'order_id' => $order->get_id() ) );
+		} catch ( \Throwable $exception ) {
+			wc_get_logger()->error(
+				sprintf( 'Joinotify: falha ao disparar o gatilho do evento "%s" do pedido %d: %s', $event, $order->get_id(), $exception->getMessage() ),
+				array( 'source' => 'melhor-envio' )
+			);
+		}
 	}
 
 	/**

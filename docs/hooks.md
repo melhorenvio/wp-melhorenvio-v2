@@ -6,11 +6,13 @@ No modo Melhor Integrador, o plugin expõe os eventos de envio do pedido (postad
 
 | Evento | Origem | Requisitos |
 |---|---|---|
-| `posted` | Backend grava as metas `_melhor_envio_*` no pedido (`POST /wc/v3/orders/{id}`) e o pedido tem `_melhor_envio_tracking_code` | Nenhum: funciona sem e-mail do comprador e em qualquer versão do WooCommerce |
-| `delivered` | Mesma escrita, com `_melhor_envio_delivered_at` preenchida | Idem |
+| `posted` | Escrita do backend no pedido (`POST /wc/v3/orders/{id}`) que cria ou altera `_melhor_envio_tracking_code` | Nenhum: funciona sem e-mail do comprador e em qualquer versão do WooCommerce |
+| `delivered` | Escrita que cria ou altera `_melhor_envio_delivered_at` (dispara só `delivered`, mesmo que `posted` nunca tenha disparado) | Idem |
 | `problem` | Rota `POST /wc/v3/orders/{id}/actions/send_email` com `template_id` `melhor_envio_shipment_problem` (não há meta de problema) | WooCommerce 9.8+ e pedido com e-mail de cobrança |
 
-`posted` e `delivered` também passam pela rota `send_email` (para o e-mail); se os hooks já dispararam na escrita das metas, não disparam de novo.
+O evento vem do que a escrita **mudou**, não do estado do pedido: regravar as mesmas metas (ex.: um ERP que devolve o `meta_data` inteiro) não dispara nada.
+
+`posted` e `delivered` também passam pela rota `send_email` (para o e-mail); se os hooks já dispararam na escrita das metas, não disparam de novo. Fora do modo Integrador, a rota só cuida do e-mail.
 
 ```
 Escrita das metas (woocommerce_rest_insert_shop_order_object)  ─┐
@@ -22,8 +24,8 @@ Rota send_email (depois do e-mail)                              ─┴→ Shipme
 ```
 
 - Cada evento dispara os hooks **uma única vez** por pedido.
-- Exceção lançada por um listener vai para o log `melhor-envio` do WooCommerce e não interrompe a escrita do backend nem o e-mail.
-- Os hooks rodam dentro da requisição REST do backend: listeners lentos atrasam essa escrita. Para chamadas externas demoradas, prefira enfileirar (Action Scheduler).
+- Exceção lançada por um listener vai para o log `melhor-envio` do WooCommerce e não interrompe a escrita do backend, o e-mail nem o outro hook (`melhor_envio_shipment_event` e `melhor_envio_shipment_{$event}` são isolados um do outro).
+- Os hooks rodam dentro da requisição REST do backend: listeners lentos atrasam essa escrita. Para chamadas externas demoradas, prefira enfileirar (Action Scheduler). O disparo do Joinotify é síncrono (o próprio Joinotify processa o fluxo na chamada).
 
 ## Hooks disparados
 

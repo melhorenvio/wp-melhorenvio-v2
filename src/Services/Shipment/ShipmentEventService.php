@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MelhorEnvio\Services\Shipment;
 
 use MelhorEnvio\Emails\AbstractShipmentEmail;
+use MelhorEnvio\Services\Admin\PluginModeService;
 use MelhorEnvio\Services\Order\OrderMetaPersister;
 
 /**
@@ -60,7 +61,7 @@ final class ShipmentEventService {
 		}
 
 		$emailProcessed = $this->processEmail( $order, $event );
-		$hooksProcessed = $this->notify( $order, $event );
+		$hooksProcessed = PluginModeService::isIntegradorMode() && $this->notify( $order, $event );
 
 		return $emailProcessed || $hooksProcessed;
 	}
@@ -91,7 +92,7 @@ final class ShipmentEventService {
 		}
 
 		$useShipmentTrackingPlugin = function_exists( 'wc_st_add_tracking_number' );
-		$needsTrackingItem         = $data['tracking_code'] !== '' && ! $this->hasTrackingItem( $order, $data['tracking_code'] );
+		$needsTrackingItem         = $data['tracking_code'] !== '' && ! $this->hasTrackingItem( $useShipmentTrackingPlugin ? $this->freshOrder( $order ) : $order, $data['tracking_code'] );
 
 		if ( $needsTrackingItem && ! $useShipmentTrackingPlugin ) {
 			$this->addTrackingItem( $order, $data );
@@ -109,9 +110,16 @@ final class ShipmentEventService {
 			);
 		}
 
+		// Um listener do hook genérico que falha não pode impedir o hook do evento.
 		$this->runIsolated(
 			static function () use ( $order, $event, $data ): void {
 				do_action( 'melhor_envio_shipment_event', $order, $event, $data );
+			},
+			$order,
+			$event
+		);
+		$this->runIsolated(
+			static function () use ( $order, $event, $data ): void {
 				do_action( "melhor_envio_shipment_{$event}", $order, $data );
 			},
 			$order,
@@ -168,6 +176,16 @@ final class ShipmentEventService {
 		$events = $order->get_meta( $metaKey, true );
 
 		return is_array( $events ) ? array_values( array_filter( $events, 'is_string' ) ) : array();
+	}
+
+	/**
+	 * wc_st_add_tracking_number() grava o item em outra instância do pedido: a em memória fica
+	 * sem ele, e um segundo evento na mesma requisição duplicaria o item.
+	 */
+	private function freshOrder( \WC_Order $order ): \WC_Order {
+		$fresh = wc_get_order( $order->get_id() );
+
+		return $fresh instanceof \WC_Order ? $fresh : $order;
 	}
 
 	private function hasTrackingItem( \WC_Order $order, string $trackingCode ): bool {

@@ -118,4 +118,22 @@ final class JoinotifyShipmentControllerTest extends TestCase {
 
 		$this->assertMockExpectationsMet();
 	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_joinotify_failure_is_logged_and_not_propagated(): void {
+		Functions\expect( 'joinotify_dispatch_trigger' )->once()->andThrow( new \RuntimeException( 'api do whatsapp fora' ) );
+
+		$logger = \Mockery::mock( 'WC_Logger' );
+		$logger->expects( 'error' )->once()->with( \Mockery::pattern( '/api do whatsapp fora/' ), array( 'source' => 'melhor-envio' ) );
+		Functions\when( 'wc_get_logger' )->justReturn( $logger );
+
+		$order = \Mockery::mock( 'WC_Order' );
+		$order->allows( 'get_id' )->andReturn( 123 );
+
+		$this->controller->dispatchTrigger( $order, 'posted' );
+	}
+
 }

@@ -111,8 +111,7 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 		$this->container->singleton(
 			ShipmentMetaEventController::class,
 			static fn( Container $container ) => new ShipmentMetaEventController(
-				$container->get( ShipmentEventService::class ),
-				$container->get( ShipmentOrderData::class )
+				$container->get( ShipmentEventService::class )
 			)
 		);
 		$this->container->singleton(

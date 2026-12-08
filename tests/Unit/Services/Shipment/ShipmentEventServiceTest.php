@@ -32,6 +32,7 @@ final class ShipmentEventServiceTest extends TestCase {
 		parent::setUp();
 		Functions\stubTranslationFunctions();
 		Functions\stubEscapeFunctions();
+		Functions\when( 'get_option' )->justReturn( 'integrador' );
 
 		$this->service = new ShipmentEventService( new ShipmentEventRegistry(), new ShipmentOrderData() );
 	}
@@ -140,6 +141,32 @@ final class ShipmentEventServiceTest extends TestCase {
 		Functions\when( 'wc_get_logger' )->justReturn( $logger );
 
 		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
+		self::assertCount( 1, \WC_Email::$sent );
+	}
+
+	public function test_failing_generic_listener_does_not_block_the_event_hook(): void {
+		$order = $this->givenOrder();
+
+		Actions\expectDone( 'melhor_envio_shipment_event' )->once()->whenHappen(
+			static function (): void {
+				throw new RuntimeException( 'joinotify estourou' );
+			}
+		);
+		Actions\expectDone( 'melhor_envio_shipment_posted' )->once();
+		Functions\when( 'wc_get_logger' )->justReturn( Mockery::mock( 'WC_Logger' )->shouldIgnoreMissing() );
+
+		self::assertTrue( $this->service->notify( $order, 'posted' ) );
+	}
+
+	public function test_route_does_not_fire_hooks_outside_integrador_mode(): void {
+		Functions\when( 'get_option' )->justReturn( 'legacy' );
+		$this->givenOrder();
+		$this->givenMailer();
+
+		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
+
+		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
+		self::assertArrayNotHasKey( ShipmentEventService::HOOKED_EVENTS_META, $this->savedMeta );
 		self::assertCount( 1, \WC_Email::$sent );
 	}
 
@@ -261,6 +288,34 @@ final class ShipmentEventServiceTest extends TestCase {
 		$this->service->notify( $order, 'posted' );
 
 		self::assertArrayNotHasKey( ShipmentEventService::TRACKING_ITEMS_META, $this->savedMeta );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_shipment_tracking_plugin_item_is_not_duplicated_within_the_same_request(): void {
+		$order       = $this->givenOrder();
+		$pluginItems = array();
+
+		Functions\expect( 'wc_st_add_tracking_number' )->once()->andReturnUsing(
+			static function ( $orderId, $code ) use ( &$pluginItems ): void {
+				$pluginItems[] = array( 'tracking_number' => $code );
+			}
+		);
+
+		$fresh = Mockery::mock( 'WC_Order' );
+		$fresh->allows( 'get_meta' )->andReturnUsing(
+			static function ( string $key ) use ( &$pluginItems ) {
+				return ShipmentEventService::TRACKING_ITEMS_META === $key ? $pluginItems : '';
+			}
+		);
+		Functions\when( 'wc_get_order' )->justReturn( $fresh );
+
+		self::assertTrue( $this->service->notify( $order, 'posted' ) );
+		self::assertTrue( $this->service->notify( $order, 'delivered' ) );
+
+		self::assertCount( 1, $pluginItems );
 	}
 
 	/**
