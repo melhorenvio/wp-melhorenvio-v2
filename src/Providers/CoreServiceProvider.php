@@ -14,6 +14,7 @@ use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Admin\AppOriginMismatchController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Hooks\HookManager;
@@ -27,6 +28,9 @@ use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
 use MelhorEnvio\Http\Controllers\Settings\MigrateModeController;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
+use MelhorEnvio\Services\Shipment\ShipmentEventRegistry;
+use MelhorEnvio\Services\Shipment\ShipmentEventService;
+use MelhorEnvio\Services\Shipment\ShipmentOrderData;
 use MelhorEnvio\Services\Shipping\CartItemsBuilderService;
 use MelhorEnvio\Services\Shipping\ShippingZoneService;
 use MelhorEnvio\Services\Webhook\ImmediateWebhookDeliveryService;
@@ -129,6 +133,22 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 		);
 		$this->container->singleton( NFeXmlUploadController::class, NFeXmlUploadController::class );
 		$this->container->singleton( AppOriginMismatchController::class, AppOriginMismatchController::class );
+		$this->container->singleton( ShipmentEventRegistry::class, ShipmentEventRegistry::class );
+		$this->container->singleton( ShipmentOrderData::class, ShipmentOrderData::class );
+		$this->container->singleton(
+			ShipmentEventService::class,
+			static fn( Container $container ) => new ShipmentEventService(
+				$container->get( ShipmentEventRegistry::class )
+			)
+		);
+		$this->container->singleton(
+			ShipmentEmailController::class,
+			static fn( Container $container ) => new ShipmentEmailController(
+				$container->get( ShipmentEventRegistry::class ),
+				$container->get( ShipmentOrderData::class ),
+				$container->get( ShipmentEventService::class )
+			)
+		);
 		$this->container->singleton(
 			DatabaseInterface::class,
 			static fn() => new WordPressDatabaseRepository( $wpdb )

@@ -24,6 +24,7 @@ use MelhorEnvio\Http\Controllers\Order\OrderBulkImportNoticeController;
 use MelhorEnvio\Http\Controllers\Order\OrderInvoiceKeyMetaBoxController;
 use MelhorEnvio\Http\Controllers\Order\OrderMetaBackfillController;
 use MelhorEnvio\Http\Controllers\Order\OrderNoteInvoiceKeyController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Settings\GetSettingsController;
 use MelhorEnvio\Http\Controllers\Settings\MigrateModeController;
@@ -64,6 +65,7 @@ final class HookManagerTest extends TestCase {
 		InvoiceProviderKeyController::class,
 		OrderBulkImportController::class,
 		OrderBulkImportNoticeController::class,
+		ShipmentEmailController::class,
 	);
 
 	private const CAPTURED_FILTERS = array(
