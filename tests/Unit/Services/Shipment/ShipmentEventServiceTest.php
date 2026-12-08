@@ -32,14 +32,50 @@ final class ShipmentEventServiceTest extends TestCase {
 		parent::setUp();
 		Functions\stubTranslationFunctions();
 		Functions\stubEscapeFunctions();
-		Functions\when( 'get_option' )->justReturn( 'integrador' );
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 
 		$this->service = new ShipmentEventService( new ShipmentEventRegistry(), new ShipmentOrderData() );
 	}
 
-	public function test_route_sends_email_and_fires_hooks_on_first_event(): void {
-		$order = $this->givenOrder();
+	public function test_route_sends_the_email_and_never_fires_hooks(): void {
+		$this->givenOrder();
 		$this->givenMailer();
+
+		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
+		Actions\expectDone( 'melhor_envio_shipment_posted' )->never();
+
+		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
+
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE ), $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
+		self::assertArrayNotHasKey( ShipmentEventService::HOOKED_EVENTS_META, $this->savedMeta );
+		self::assertTrue( $this->orderSaveDisabledDuringMetaSave, 'A marca deve ser gravada sem salvar o pedido (HPOS: sem order.updated).' );
+		self::assertCount( 1, \WC_Email::$sent );
+		self::assertSame( 'comprador@example.com', \WC_Email::$sent[0]['to'] );
+		self::assertSame( 'melhor_envio_shipment_posted', \WC_Email::$sent[0]['id'] );
+	}
+
+	public function test_route_ignores_event_already_emailed_with_the_same_code(): void {
+		$order = $this->givenOrder( array( ShipmentEventService::NOTIFIED_EVENTS_META => array( 'posted:' . self::TRACKING_CODE ) ) );
+		$order->shouldNotReceive( 'update_meta_data' );
+		$order->shouldNotReceive( 'save_meta_data' );
+		$this->givenMailer();
+
+		self::assertFalse( $this->service->handle( self::ORDER_ID, 'posted' ) );
+		self::assertCount( 0, \WC_Email::$sent );
+	}
+
+	public function test_route_emails_again_when_the_tracking_code_changes(): void {
+		$this->givenOrder( array( ShipmentEventService::NOTIFIED_EVENTS_META => array( 'posted:OLD000000BR' ) ) );
+		$this->givenMailer();
+
+		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
+		self::assertSame( array( 'posted:OLD000000BR', 'posted:' . self::TRACKING_CODE ), $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
+		self::assertCount( 1, \WC_Email::$sent );
+	}
+
+	public function test_notify_fires_hooks_with_shipment_data_without_billing_email_and_without_the_email(): void {
+		$order = $this->givenOrder( array(), '' );
+		Functions\expect( 'WC' )->never();
 
 		$expectedData = array(
 			'tracking_code' => self::TRACKING_CODE,
@@ -53,98 +89,45 @@ final class ShipmentEventServiceTest extends TestCase {
 		Actions\expectDone( 'melhor_envio_shipment_event' )->once()->with( $order, 'posted', $expectedData );
 		Actions\expectDone( 'melhor_envio_shipment_posted' )->once()->with( $order, $expectedData );
 
-		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
-
-		self::assertSame( array( 'posted' ), $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
-		self::assertSame( array( 'posted' ), $this->savedMeta[ ShipmentEventService::HOOKED_EVENTS_META ] );
-		self::assertSame( 'posted', $this->savedMeta[ ShipmentEventService::SHIPMENT_STATUS_META ] );
-		self::assertTrue( $this->orderSaveDisabledDuringMetaSave, 'As marcas devem ser gravadas sem salvar o pedido (HPOS: sem order.updated).' );
-		self::assertCount( 1, \WC_Email::$sent );
-		self::assertSame( 'comprador@example.com', \WC_Email::$sent[0]['to'] );
-		self::assertSame( 'melhor_envio_shipment_posted', \WC_Email::$sent[0]['id'] );
-	}
-
-	public function test_route_sends_email_without_refiring_hooks_already_fired_by_the_meta_write(): void {
-		$this->givenOrder( array( ShipmentEventService::HOOKED_EVENTS_META => array( 'posted' ) ) );
-		$this->givenMailer();
-
-		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
-
-		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
-
-		self::assertSame( array( 'posted' ), $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
-		self::assertCount( 1, \WC_Email::$sent );
-	}
-
-	public function test_route_ignores_event_already_emailed_and_hooked(): void {
-		$order = $this->givenOrder(
-			array(
-				ShipmentEventService::NOTIFIED_EVENTS_META => array( 'posted' ),
-				ShipmentEventService::HOOKED_EVENTS_META   => array( 'posted' ),
-			)
-		);
-		$order->shouldNotReceive( 'update_meta_data' );
-		$order->shouldNotReceive( 'save_meta_data' );
-		$this->givenMailer();
-
-		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
-
-		self::assertFalse( $this->service->handle( self::ORDER_ID, 'posted' ) );
-		self::assertCount( 0, \WC_Email::$sent );
-	}
-
-	public function test_notify_fires_hooks_without_billing_email_and_without_touching_the_email(): void {
-		$order = $this->givenOrder( array(), '' );
-		Functions\expect( 'WC' )->never();
-
-		Actions\expectDone( 'melhor_envio_shipment_event' )->once();
-		Actions\expectDone( 'melhor_envio_shipment_posted' )->once();
-
 		self::assertTrue( $this->service->notify( $order, 'posted' ) );
 
 		self::assertArrayNotHasKey( ShipmentEventService::NOTIFIED_EVENTS_META, $this->savedMeta );
-		self::assertSame( array( 'posted' ), $this->savedMeta[ ShipmentEventService::HOOKED_EVENTS_META ] );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE ), $this->savedMeta[ ShipmentEventService::HOOKED_EVENTS_META ] );
+		self::assertSame( 'posted', $this->savedMeta[ ShipmentEventService::SHIPMENT_STATUS_META ] );
+		self::assertTrue( $this->orderSaveDisabledDuringMetaSave );
 	}
 
-	public function test_notify_fires_each_event_once(): void {
-		$order = $this->givenOrder( array( ShipmentEventService::HOOKED_EVENTS_META => array( 'posted' ) ) );
+	public function test_notify_fires_each_event_once_per_tracking_code(): void {
+		$order = $this->givenOrder( array( ShipmentEventService::HOOKED_EVENTS_META => array( 'posted:' . self::TRACKING_CODE ) ) );
 
 		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
 
 		self::assertFalse( $this->service->notify( $order, 'posted' ) );
 	}
 
-	public function test_hooks_fire_when_email_is_disabled(): void {
-		$this->givenOrder();
-		\WC_Email::$seed_settings['melhor_envio_shipment_posted'] = array( 'enabled' => 'no' );
-		$this->givenMailer();
-
-		Actions\expectDone( 'melhor_envio_shipment_event' )->once();
-		Actions\expectDone( 'melhor_envio_shipment_posted' )->once();
-
-		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
-		self::assertCount( 0, \WC_Email::$sent );
-	}
-
-	public function test_failing_listener_is_logged_and_does_not_block_the_email(): void {
-		$this->givenOrder();
-		$this->givenMailer();
-
-		Actions\expectDone( 'melhor_envio_shipment_event' )->once()->whenHappen(
-			static function (): void {
-				throw new RuntimeException( 'whatsapp fora do ar' );
-			}
+	public function test_notify_fires_again_for_a_new_tracking_code_and_replaces_the_tracking_item(): void {
+		$order = $this->givenOrder(
+			array(
+				ShipmentEventService::HOOKED_EVENTS_META  => array( 'posted:ME000000001' ),
+				ShipmentEventService::TRACKING_ITEMS_META => array(
+					array( 'tracking_provider' => 'correios', 'tracking_number' => 'OUTRO1' ),
+					array( 'custom_tracking_provider' => 'Melhor Envio', 'tracking_number' => 'ME000000001' ),
+				),
+			)
 		);
 
-		$logger = Mockery::mock( 'WC_Logger' );
-		$logger->expects( 'error' )->once()->with( Mockery::pattern( '/whatsapp fora do ar/' ), array( 'source' => 'melhor-envio' ) );
-		Functions\when( 'wc_get_logger' )->justReturn( $logger );
+		Actions\expectDone( 'melhor_envio_shipment_posted' )->once();
 
-		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
-		self::assertCount( 1, \WC_Email::$sent );
+		self::assertTrue( $this->service->notify( $order, 'posted' ) );
+
+		$items = $this->savedMeta[ ShipmentEventService::TRACKING_ITEMS_META ];
+		self::assertCount( 2, $items );
+		self::assertSame( 'OUTRO1', $items[0]['tracking_number'] );
+		self::assertSame( self::TRACKING_CODE, $items[1]['tracking_number'] );
+		self::assertSame( self::TRACKING_URL, $items[1]['custom_tracking_link'] );
 	}
 
-	public function test_failing_generic_listener_does_not_block_the_event_hook(): void {
+	public function test_failing_generic_listener_is_logged_and_does_not_block_the_event_hook(): void {
 		$order = $this->givenOrder();
 
 		Actions\expectDone( 'melhor_envio_shipment_event' )->once()->whenHappen(
@@ -153,21 +136,13 @@ final class ShipmentEventServiceTest extends TestCase {
 			}
 		);
 		Actions\expectDone( 'melhor_envio_shipment_posted' )->once();
-		Functions\when( 'wc_get_logger' )->justReturn( Mockery::mock( 'WC_Logger' )->shouldIgnoreMissing() );
+
+		$logger = Mockery::mock( 'WC_Logger' );
+		$logger->expects( 'error' )->once()->with( Mockery::pattern( '/joinotify estourou/' ), array( 'source' => 'melhor-envio' ) );
+		Functions\when( 'wc_get_logger' )->justReturn( $logger );
 
 		self::assertTrue( $this->service->notify( $order, 'posted' ) );
-	}
-
-	public function test_route_does_not_fire_hooks_outside_integrador_mode(): void {
-		Functions\when( 'get_option' )->justReturn( 'legacy' );
-		$this->givenOrder();
-		$this->givenMailer();
-
-		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
-
-		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
-		self::assertArrayNotHasKey( ShipmentEventService::HOOKED_EVENTS_META, $this->savedMeta );
-		self::assertCount( 1, \WC_Email::$sent );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE ), $this->savedMeta[ ShipmentEventService::HOOKED_EVENTS_META ] );
 	}
 
 	public function test_writes_shipment_tracking_item_for_compat(): void {
@@ -181,13 +156,13 @@ final class ShipmentEventServiceTest extends TestCase {
 		self::assertSame( self::TRACKING_URL, $items[0]['custom_tracking_link'] );
 		self::assertSame( self::TRACKING_CODE, $items[0]['tracking_number'] );
 		self::assertSame( strtotime( self::POSTED_AT ), $items[0]['date_shipped'] );
-		self::assertNotEmpty( $items[0]['tracking_id'] );
+		self::assertSame( 32, strlen( $items[0]['tracking_id'] ) );
 	}
 
 	public function test_does_not_duplicate_existing_tracking_item(): void {
 		$order = $this->givenOrder(
 			array(
-				ShipmentEventService::HOOKED_EVENTS_META  => array( 'posted' ),
+				ShipmentEventService::HOOKED_EVENTS_META  => array( 'posted:' . self::TRACKING_CODE ),
 				ShipmentEventService::TRACKING_ITEMS_META => array( array( 'tracking_number' => self::TRACKING_CODE ) ),
 			)
 		);
@@ -195,7 +170,7 @@ final class ShipmentEventServiceTest extends TestCase {
 		self::assertTrue( $this->service->notify( $order, 'delivered' ) );
 
 		self::assertArrayNotHasKey( ShipmentEventService::TRACKING_ITEMS_META, $this->savedMeta );
-		self::assertSame( array( 'posted', 'delivered' ), $this->savedMeta[ ShipmentEventService::HOOKED_EVENTS_META ] );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE, 'delivered:' . self::TRACKING_CODE ), $this->savedMeta[ ShipmentEventService::HOOKED_EVENTS_META ] );
 	}
 
 	public function test_late_posted_event_does_not_regress_delivered_status(): void {
@@ -215,7 +190,6 @@ final class ShipmentEventServiceTest extends TestCase {
 
 	public function test_missing_order_is_ignored(): void {
 		Functions\expect( 'wc_get_order' )->once()->with( self::ORDER_ID )->andReturn( false );
-		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
 
 		self::assertFalse( $this->service->handle( self::ORDER_ID, 'posted' ) );
 	}
@@ -236,10 +210,10 @@ final class ShipmentEventServiceTest extends TestCase {
 
 	public function corruptedNotifiedEvents(): array {
 		return array(
-			'string solta'        => array( 'posted', array( 'posted' ) ),
-			'json em string'      => array( '["posted"]', array( 'posted' ) ),
-			'valores não string'  => array( array( 1, null, 'problem', array( 'x' ) ), array( 'problem', 'posted' ) ),
-			'array associativo'   => array( array( 'a' => 'problem' ), array( 'problem', 'posted' ) ),
+			'string solta'        => array( 'posted', array( 'posted:' . self::TRACKING_CODE ) ),
+			'json em string'      => array( '["posted"]', array( 'posted:' . self::TRACKING_CODE ) ),
+			'valores não string'  => array( array( 1, null, 'problem', array( 'x' ) ), array( 'problem', 'posted:' . self::TRACKING_CODE ) ),
+			'array associativo'   => array( array( 'a' => 'problem' ), array( 'problem', 'posted:' . self::TRACKING_CODE ) ),
 		);
 	}
 
@@ -259,7 +233,7 @@ final class ShipmentEventServiceTest extends TestCase {
 			self::assertSame( 'falha no template', $exception->getMessage() );
 		}
 
-		self::assertSame( array( 'posted' ), $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE ), $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
 		self::assertCount( 0, \WC_Email::$sent );
 	}
 

@@ -17,6 +17,7 @@ final class JoinotifyShipmentControllerTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 		Functions\stubTranslationFunctions();
 
 		$this->controller = new JoinotifyShipmentController( new ShipmentEventRegistry(), new ShipmentOrderData() );

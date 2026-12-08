@@ -21,9 +21,18 @@ if ( ! defined( 'ABSPATH' ) ) {
  * O evento vem do que a escrita mudou, não do estado do pedido: uma escrita de entrega dispara
  * só "entregue", e regravar as mesmas metas (ERP que devolve o meta_data inteiro) não dispara
  * nada. As mudanças são lidas no pre_insert, antes do save, e o evento sai depois do save.
- * Problema na entrega não grava meta e só dispara pela rota send_email.
  */
 final class ShipmentMetaEventController implements ControllerInterface {
+
+	/**
+	 * Meta que a escrita mudou → evento, na ordem de prioridade: uma escrita de entrega também
+	 * regrava o código, mas dispara só "entregue".
+	 */
+	private const EVENT_BY_META = array(
+		ShipmentOrderData::DELIVERED_AT_META  => 'delivered',
+		ShipmentOrderData::PROBLEM_AT_META    => 'problem',
+		ShipmentOrderData::TRACKING_CODE_META => 'posted',
+	);
 
 	private ShipmentEventService $events;
 
@@ -57,7 +66,7 @@ final class ShipmentMetaEventController implements ControllerInterface {
 		$changed = array();
 
 		foreach ( $order->get_meta_data() as $meta ) {
-			if ( ! $meta instanceof \WC_Meta_Data || ! in_array( $meta->key, array( ShipmentOrderData::TRACKING_CODE_META, ShipmentOrderData::DELIVERED_AT_META ), true ) ) {
+			if ( ! $meta instanceof \WC_Meta_Data || ! isset( self::EVENT_BY_META[ $meta->key ] ) ) {
 				continue;
 			}
 
@@ -84,14 +93,12 @@ final class ShipmentMetaEventController implements ControllerInterface {
 		$changed = $this->changedMeta[ $order->get_id() ] ?? array();
 		unset( $this->changedMeta[ $order->get_id() ] );
 
-		if ( in_array( ShipmentOrderData::DELIVERED_AT_META, $changed, true ) && $this->hasValue( $order, ShipmentOrderData::DELIVERED_AT_META ) ) {
-			$this->events->notify( $order, 'delivered' );
+		foreach ( self::EVENT_BY_META as $metaKey => $event ) {
+			if ( in_array( $metaKey, $changed, true ) && $this->hasValue( $order, $metaKey ) ) {
+				$this->events->notify( $order, $event );
 
-			return;
-		}
-
-		if ( in_array( ShipmentOrderData::TRACKING_CODE_META, $changed, true ) && $this->hasValue( $order, ShipmentOrderData::TRACKING_CODE_META ) ) {
-			$this->events->notify( $order, 'posted' );
+				return;
+			}
 		}
 	}
 

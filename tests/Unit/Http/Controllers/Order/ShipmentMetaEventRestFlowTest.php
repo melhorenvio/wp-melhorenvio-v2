@@ -46,6 +46,7 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 		Functions\when( 'get_option' )->justReturn( 'integrador' );
 		Functions\when( 'wc_get_order' )->alias(
 			function ( $orderId ) {
@@ -69,7 +70,7 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 		self::assertSame( 'Correios', $this->fired[0]['data']['carrier'] );
 		self::assertSame( self::POSTED_AT, $this->fired[0]['data']['posted_at'] );
 
-		self::assertSame( array( 'posted' ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
 		self::assertSame( 'posted', $this->stored( ShipmentEventService::SHIPMENT_STATUS_META ) );
 		self::assertNull( $this->stored( ShipmentEventService::NOTIFIED_EVENTS_META ), 'A escrita das metas não pode marcar o e-mail como enviado.' );
 
@@ -133,7 +134,7 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 
 		self::assertSame( array( 'delivered' ), array_column( $this->fired, 'event' ) );
 		self::assertSame( '2026-12-05T14:00:00-03:00', $this->fired[0]['data']['delivered_at'] );
-		self::assertSame( array( 'posted', 'delivered' ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE, 'delivered:' . self::TRACKING_CODE ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
 		self::assertSame( 'delivered', $this->stored( ShipmentEventService::SHIPMENT_STATUS_META ) );
 		self::assertCount( 1, $this->stored( ShipmentEventService::TRACKING_ITEMS_META ), 'Postado + entregue não podem duplicar o item de rastreio.' );
 	}
@@ -150,7 +151,7 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 		$this->restUpdate( $this->deliveryBody( '2026-12-05T14:00:00-03:00' ) );
 
 		self::assertSame( array( 'delivered' ), array_column( $this->fired, 'event' ) );
-		self::assertSame( array( 'delivered' ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
+		self::assertSame( array( 'delivered:' . self::TRACKING_CODE ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
 		self::assertCount( 1, $this->stored( ShipmentEventService::TRACKING_ITEMS_META ) );
 	}
 
@@ -206,22 +207,23 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 
 		self::assertSame( array( 'posted', 'delivered' ), array_column( $this->fired, 'event' ) );
 		self::assertCount( 1, $this->stored( ShipmentEventService::TRACKING_ITEMS_META ) );
-		self::assertSame( array( 'posted', 'delivered' ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE, 'delivered:' . self::TRACKING_CODE ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
 	}
 
-	public function test_route_after_the_meta_write_does_not_refire_and_problem_comes_only_from_the_route(): void {
+	public function test_route_only_emails_and_problem_comes_from_its_meta_write(): void {
 		Functions\when( 'WC' )->justReturn( $this->mailerWithoutOurEmails() );
 
 		$this->restUpdate( $this->postedBody() );
 
-		// send_email do backend depois da escrita (DispatchesShipmentEmail no tray-native).
+		// send_email do backend depois da escrita (DispatchesShipmentEmail no tray-native): só e-mail.
 		$this->service->handle( self::ORDER_ID, 'posted' );
-		$this->service->handle( self::ORDER_ID, 'problem' );
-		$this->service->handle( self::ORDER_ID, 'problem' );
+
+		$this->restUpdate( $this->problemBody( '2026-12-03T10:00:00-03:00' ) );
+		$this->restUpdate( $this->problemBody( '2026-12-03T10:00:00-03:00' ) );
 
 		self::assertSame( array( 'posted', 'problem' ), array_column( $this->fired, 'event' ) );
 		self::assertSame( 'problem', $this->stored( ShipmentEventService::SHIPMENT_STATUS_META ) );
-		self::assertSame( array( 'posted', 'problem' ), $this->stored( ShipmentEventService::NOTIFIED_EVENTS_META ) );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE ), $this->stored( ShipmentEventService::NOTIFIED_EVENTS_META ) );
 
 		$this->restUpdate( $this->deliveryBody( '2026-12-05T14:00:00-03:00' ) );
 
@@ -229,11 +231,9 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 		self::assertSame( 'delivered', $this->stored( ShipmentEventService::SHIPMENT_STATUS_META ) );
 	}
 
-	public function test_late_problem_from_the_route_does_not_regress_delivered_status(): void {
-		Functions\when( 'WC' )->justReturn( $this->mailerWithoutOurEmails() );
-
+	public function test_late_problem_does_not_regress_delivered_status(): void {
 		$this->restUpdate( $this->deliveryBody( '2026-12-05T14:00:00-03:00' ) );
-		$this->service->handle( self::ORDER_ID, 'problem' );
+		$this->restUpdate( $this->problemBody( '2026-12-03T10:00:00-03:00' ) );
 
 		self::assertSame( array( 'delivered', 'problem' ), array_column( $this->fired, 'event' ) );
 		self::assertSame( 'delivered', $this->stored( ShipmentEventService::SHIPMENT_STATUS_META ) );
@@ -253,11 +253,11 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 		$this->restUpdate( $this->postedBody() );
 
 		self::assertSame( array( 'posted' ), array_column( $this->fired, 'event' ) );
-		self::assertSame( array( 'posted' ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
 		self::assertCount( 1, $this->stored( ShipmentEventService::TRACKING_ITEMS_META ) );
 	}
 
-	public function test_tracking_code_corrected_after_posted_does_not_refire_posted(): void {
+	public function test_new_tracking_code_after_posted_fires_posted_again_and_replaces_the_item(): void {
 		$this->restUpdate( $this->postedBody() );
 
 		$this->restUpdate(
@@ -269,8 +269,13 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 			)
 		);
 
-		self::assertSame( array( 'posted' ), array_column( $this->fired, 'event' ) );
-		self::assertSame( 'QA000000002BR', $this->stored( ShipmentOrderData::TRACKING_CODE_META ) );
+		self::assertSame( array( 'posted', 'posted' ), array_column( $this->fired, 'event' ) );
+		self::assertSame( 'QA000000002BR', $this->fired[1]['data']['tracking_code'] );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE, 'posted:QA000000002BR' ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
+
+		$items = $this->stored( ShipmentEventService::TRACKING_ITEMS_META );
+		self::assertCount( 1, $items );
+		self::assertSame( 'QA000000002BR', $items[0]['tracking_number'] );
 	}
 
 	public function test_blank_tracking_code_fires_nothing_until_a_real_code_arrives(): void {
@@ -357,7 +362,7 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 
 		self::assertSame( 1, $calls->count );
 		self::assertCount( 1, $this->stored( ShipmentEventService::TRACKING_ITEMS_META ) );
-		self::assertSame( array( 'posted', 'delivered' ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE, 'delivered:' . self::TRACKING_CODE ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
 		self::assertSame( 'delivered', $this->stored( ShipmentEventService::SHIPMENT_STATUS_META ) );
 	}
 
@@ -379,7 +384,7 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 		self::assertTrue( $this->service->notify( $order, 'delivered' ) );
 
 		self::assertCount( 1, $this->stored( ShipmentEventService::TRACKING_ITEMS_META ) );
-		self::assertSame( array( 'posted', 'delivered' ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
+		self::assertSame( array( 'posted:' . self::TRACKING_CODE, 'delivered:' . self::TRACKING_CODE ), $this->stored( ShipmentEventService::HOOKED_EVENTS_META ) );
 	}
 
 	/**
@@ -502,6 +507,18 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 				'key'   => ShipmentOrderData::POSTED_AT_META,
 				'value' => self::POSTED_AT,
 			),
+		);
+	}
+
+	private function problemBody( string $problemAt ): array {
+		return array_merge(
+			$this->postedBody(),
+			array(
+				array(
+					'key'   => ShipmentOrderData::PROBLEM_AT_META,
+					'value' => $problemAt,
+				),
+			)
 		);
 	}
 

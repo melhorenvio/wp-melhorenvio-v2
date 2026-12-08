@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Http\Controllers\Order;
 
+use MelhorEnvio\Emails\AbstractShipmentEmail;
 use MelhorEnvio\Http\Controllers\Contracts\ControllerInterface;
 use MelhorEnvio\Services\Shipment\ShipmentEventRegistry;
 use MelhorEnvio\Services\Shipment\ShipmentEventService;
@@ -60,7 +61,10 @@ final class ShipmentEmailController implements ControllerInterface {
 	}
 
 	/**
-	 * Só libera nossos templates para pedidos que já têm código de rastreio.
+	 * Só libera nosso template se o pedido tem código de rastreio, o e-mail está ligado e o evento
+	 * ainda não foi enviado com esse código. Fora disso a rota responde 400: sem a nota "Email
+	 * template ... sent" do WooCommerce para um e-mail que não sai, e sem marcar o evento (ligar o
+	 * e-mail depois vale para os próximos eventos).
 	 *
 	 * @param string[] $classes
 	 * @param mixed    $order
@@ -69,11 +73,22 @@ final class ShipmentEmailController implements ControllerInterface {
 	public function addValidTemplateClasses( $classes, $order ): array {
 		$classes = is_array( $classes ) ? $classes : array();
 
-		if ( ! $order instanceof \WC_Order || $this->orderData->getTrackingCode( $order ) === '' ) {
+		if ( ! $order instanceof \WC_Order || $this->orderData->getTrackingCode( $order ) === '' || ! function_exists( 'WC' ) ) {
 			return $classes;
 		}
 
-		return array_merge( $classes, array_keys( $this->registry->emailClasses() ) );
+		$emails = WC()->mailer()->get_emails();
+
+		foreach ( $this->registry->events() as $event ) {
+			$key   = $this->registry->emailKey( $event );
+			$email = $emails[ $key ] ?? null;
+
+			if ( $email instanceof AbstractShipmentEmail && $email->is_enabled() && ! $this->events->isNotified( $order, $event ) ) {
+				$classes[] = $key;
+			}
+		}
+
+		return $classes;
 	}
 
 	/**
