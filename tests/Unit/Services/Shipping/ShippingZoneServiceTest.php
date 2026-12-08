@@ -40,6 +40,17 @@ final class ShippingZoneServiceTest extends TestCase {
 		self::assertSame( array( 7, 9 ), $this->instanceFor( 1 )->deleted_method_instance_ids );
 	}
 
+	public function test_remove_method_deletes_method_whose_class_is_not_registered(): void {
+		// No uninstall o plugin está desativado: o WooCommerce não devolve melhor_envio em
+		// get_shipping_methods(), mas a linha continua na tabela de métodos da zona.
+		$this->givenZone( 1, array( $this->location( 'country', 'BR' ) ), array( $this->method( 'flat_rate', 3 ) ) );
+		\WC_Shipping_Zone::$records[1]['unregistered_methods'] = array( $this->method( 'melhor_envio', 7 ) );
+
+		$this->service->removeMethod();
+
+		self::assertSame( array( 7 ), $this->instanceFor( 1 )->deleted_method_instance_ids );
+	}
+
 	public function test_remove_method_deletes_melhor_envio_from_zones_that_are_not_brazil(): void {
 		$this->givenZone(
 			1,
