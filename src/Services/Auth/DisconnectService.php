@@ -42,15 +42,30 @@ final class DisconnectService {
 	}
 
 	/**
-	 * Cada etapa roda isolada: a falha de uma não impede as seguintes nem chega a quem chamou.
+	 * Cada etapa roda isolada: a falha de uma é logada e não impede as seguintes.
+	 * Quem chama decide o que fazer com as falhas: o endpoint responde erro, o uninstall ignora.
+	 *
+	 * @return string[] Etapas que falharam; vazio quando tudo foi removido.
 	 */
-	public function disconnect(): void {
-		$this->runStep( 'secret', fn() => $this->secretManager->deleteSecret() );
-		$this->runStep( 'quotation_token', fn() => $this->tokenStore->deleteToken() );
-		$this->runStep( 'token_renewal_state', fn() => $this->tokenStore->clearRenewalState() );
-		$this->runStep( 'token_renewal_schedule', fn() => $this->tokenRenewalScheduler->unschedule() );
-		$this->runStep( 'shipping_method', fn() => $this->shippingZoneSetup->removeMethod() );
-		$this->runStep( 'webhooks', fn() => $this->deleteMelhorIntegradorWebhooks() );
+	public function disconnect(): array {
+		$steps = array(
+			'secret'                 => fn() => $this->secretManager->deleteSecret(),
+			'quotation_token'        => fn() => $this->tokenStore->deleteToken(),
+			'token_renewal_state'    => fn() => $this->tokenStore->clearRenewalState(),
+			'token_renewal_schedule' => fn() => $this->tokenRenewalScheduler->unschedule(),
+			'shipping_method'        => fn() => $this->shippingZoneSetup->removeMethod(),
+			'webhooks'               => fn() => $this->deleteMelhorIntegradorWebhooks(),
+		);
+
+		$failed = array();
+
+		foreach ( $steps as $step => $action ) {
+			if ( ! $this->runStep( $step, $action ) ) {
+				$failed[] = $step;
+			}
+		}
+
+		return $failed;
 	}
 
 	private function deleteMelhorIntegradorWebhooks(): void {
@@ -61,11 +76,15 @@ final class DisconnectService {
 		}
 	}
 
-	private function runStep( string $step, callable $action ): void {
+	private function runStep( string $step, callable $action ): bool {
 		try {
 			$action();
+
+			return true;
 		} catch ( \Throwable $e ) {
 			$this->logFailure( $step, $e );
+
+			return false;
 		}
 	}
 

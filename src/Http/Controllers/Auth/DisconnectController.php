@@ -37,7 +37,17 @@ final class DisconnectController extends RestEndpointContract {
 	}
 
 	public function handleRequest(): WP_REST_Response {
-		$this->disconnectService->disconnect();
+		$failedSteps = $this->disconnectService->disconnect();
+
+		if ( $failedSteps !== array() ) {
+			return new WP_REST_Response(
+				array(
+					'message'      => 'Disconnect incomplete.',
+					'failed_steps' => $failedSteps,
+				),
+				500
+			);
+		}
 
 		return new WP_REST_Response(
 			array( 'message' => 'Disconnected successfully.' ),

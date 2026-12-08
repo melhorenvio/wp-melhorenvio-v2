@@ -54,8 +54,7 @@ final class DisconnectServiceTest extends TestCase {
 			)
 		);
 
-		$this->service->disconnect();
-
+		self::assertSame( array(), $this->service->disconnect() );
 		self::assertSame( array( 6 ), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
 		self::assertSame( array( 11, 13 ), WC_Webhook::$deleted );
 	}
@@ -75,8 +74,7 @@ final class DisconnectServiceTest extends TestCase {
 		$this->givenBrazilZoneWithMelhorEnvioMethod( 6 );
 		$this->givenWebhooks( array( 11 => 'https://webhook.woocommerceenvios.com/orders' ) );
 
-		$this->service->disconnect();
-
+		self::assertSame( array( 'secret' ), $this->service->disconnect() );
 		self::assertSame( array( 6 ), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
 		self::assertSame( array( 11 ), WC_Webhook::$deleted );
 	}
@@ -91,8 +89,7 @@ final class DisconnectServiceTest extends TestCase {
 		$store->allows( 'get_webhooks_ids' )->andThrow( new RuntimeException( 'wc down' ) );
 		WC_Data_Store::$stores['webhook'] = $store;
 
-		$this->service->disconnect();
-
+		self::assertSame( array( 'webhooks' ), $this->service->disconnect() );
 		self::assertSame( array( 6 ), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
 		self::assertSame( array(), WC_Webhook::$deleted );
 	}
@@ -110,9 +107,7 @@ final class DisconnectServiceTest extends TestCase {
 		$store->allows( 'get_webhooks_ids' )->andThrow( new RuntimeException( 'wc down' ) );
 		WC_Data_Store::$stores['webhook'] = $store;
 
-		$this->service->disconnect();
-
-		$this->assertMockExpectationsMet();
+		self::assertSame( array( 'webhooks' ), $this->service->disconnect() );
 	}
 
 	public function test_failure_unscheduling_token_renewal_does_not_stop_the_other_steps(): void {
@@ -127,8 +122,7 @@ final class DisconnectServiceTest extends TestCase {
 		$this->givenBrazilZoneWithMelhorEnvioMethod( 6 );
 		$this->givenWebhooks( array( 11 => 'https://webhook.woocommerceenvios.com/orders' ) );
 
-		$this->service->disconnect();
-
+		self::assertSame( array( 'token_renewal_schedule' ), $this->service->disconnect() );
 		self::assertSame( array( 6 ), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
 		self::assertSame( array( 11 ), WC_Webhook::$deleted );
 	}

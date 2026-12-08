@@ -103,6 +103,33 @@ final class DisconnectControllerTest extends TestCase {
 		self::assertSame( array( 11, 13 ), WC_Webhook::$deleted );
 	}
 
+	public function test_handle_request_returns_error_listing_failed_steps_and_still_runs_the_others(): void {
+		Functions\when( 'delete_option' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
+		Functions\when( 'wc_get_logger' )->justReturn( Mockery::spy() );
+		$store = Mockery::mock();
+		$store->allows( 'get_webhooks_ids' )->andThrow( new \RuntimeException( 'wc down' ) );
+		WC_Data_Store::$stores['webhook'] = $store;
+		WC_Shipping_Zone::$records[2]     = array(
+			'locations' => array( (object) array( 'type' => 'country', 'code' => 'BR' ) ),
+			'methods'   => array( (object) array( 'id' => 'melhor_envio', 'instance_id' => 6 ) ),
+		);
+		WC_Shipping_Zones::$zones         = array( array( 'id' => 2 ) );
+
+		$response = $this->controller->handleRequest();
+
+		self::assertSame( 500, $response->get_status() );
+		self::assertSame(
+			array(
+				'message'      => 'Disconnect incomplete.',
+				'failed_steps' => array( 'webhooks' ),
+			),
+			$response->get_data()
+		);
+		self::assertSame( array( 6 ), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
+	}
+
 	public function test_handle_request_keeps_unrelated_webhooks(): void {
 		Functions\when( 'delete_option' )->justReturn( true );
 		Functions\when( 'delete_transient' )->justReturn( true );
