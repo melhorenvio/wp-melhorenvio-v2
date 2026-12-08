@@ -109,6 +109,9 @@ Nova versão com painel centralizado e conexão automática da conta Melhor Envi
 * Ao salvar a chave ou o XML da NF-e no pedido, o Melhor Integrador é avisado na hora, sem esperar a fila do WooCommerce
 * O banner de migração informa que a versão atual será descontinuada em janeiro de 2027
 * Declara compatibilidade com WordPress 7.2
+* Novos e-mails do WooCommerce ao comprador quando o pedido é enviado, entregue ou tem problema na entrega, com código e link de rastreio (WooCommerce 9.8 ou superior); personalizáveis em WooCommerce > Configurações > E-mails
+* Novos hooks `melhor_envio_shipment_event` e `melhor_envio_shipment_{evento}` e gatilhos no Joinotify para avisar o comprador por WhatsApp; o rastreio também é gravado no formato do WooCommerce Shipment Tracking, lido por plugins como o Advanced Shipment Tracking
+* Mostra o código e o link de rastreio na coluna "Rastreio" de Minha Conta no modo Melhor Integrador
 
 = 3.0.8 =
 * Corrige o loop de webhooks order.updated em lojas com HPOS: ler um pedido pela API REST não salva mais o pedido, e as marcas de controle do plugin são gravadas sem disparar novas atualizações
