@@ -14,7 +14,9 @@ use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Admin\AppOriginMismatchController;
+use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Hooks\HookManager;
@@ -138,7 +140,8 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 		$this->container->singleton(
 			ShipmentEventService::class,
 			static fn( Container $container ) => new ShipmentEventService(
-				$container->get( ShipmentEventRegistry::class )
+				$container->get( ShipmentEventRegistry::class ),
+				$container->get( ShipmentOrderData::class )
 			)
 		);
 		$this->container->singleton(
@@ -147,6 +150,19 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 				$container->get( ShipmentEventRegistry::class ),
 				$container->get( ShipmentOrderData::class ),
 				$container->get( ShipmentEventService::class )
+			)
+		);
+		$this->container->singleton(
+			ShipmentMetaEventController::class,
+			static fn( Container $container ) => new ShipmentMetaEventController(
+				$container->get( ShipmentEventService::class )
+			)
+		);
+		$this->container->singleton(
+			JoinotifyShipmentController::class,
+			static fn( Container $container ) => new JoinotifyShipmentController(
+				$container->get( ShipmentEventRegistry::class ),
+				$container->get( ShipmentOrderData::class )
 			)
 		);
 		$this->container->singleton(
