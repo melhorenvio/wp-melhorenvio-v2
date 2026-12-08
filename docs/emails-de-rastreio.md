@@ -21,7 +21,7 @@ WooCommerce adiciona a nota "Email template ... sent to ..." no pedido.
 - A rota exige e-mail de cobrança no pedido (400 sem ele).
 - A rota trata o envio como manual e não respeita o liga/desliga do e-mail; o plugin respeita: e-mail desabilitado não é enviado.
 - Cada evento é processado **uma única vez** por pedido. Chamadas repetidas da rota (retries, re-sync) são ignoradas pelo plugin, mas o WC ainda registra a nota "Email template ... sent".
-- O WC registra a nota "Email template ... sent" sempre que a rota responde 200, mesmo quando o plugin não envia: e-mail desativado (padrão de "entregue" e "problema"), evento já processado ou pedido sem e-mail de cobrança (este último fica no log `melhor-envio` do WooCommerce).
+- O WC registra a nota "Email template ... sent" sempre que a rota responde 200, mesmo quando o plugin não envia: e-mail desativado (padrão de "entregue" e "problema") ou evento já processado. Se o destinatário ficar vazio depois da validação da rota (ex.: filtro `woocommerce_email_recipient_{id}`), o e-mail não sai e o motivo fica no log `melhor-envio` do WooCommerce.
 - A marca `_melhor_envio_notified_events` é gravada sem salvar o pedido (`OrderMetaPersister`), para não disparar `order.updated` nos webhooks com HPOS.
 - A deduplicação lê e grava a marca sem lock: duas chamadas simultâneas do mesmo evento podem enviar dois e-mails. O backend envia cada evento uma vez por etiqueta, então isso só acontece em reentrega concorrente.
 

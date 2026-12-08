@@ -117,6 +117,18 @@ final class ShipmentEmailTest extends TestCase {
 		self::assertCount( 0, \WC_Email::$sent );
 	}
 
+	public function test_reused_instance_with_missing_order_does_not_resend_previous(): void {
+		$this->stubTemplateRendering();
+
+		$email = new ShipmentPostedEmail();
+		$email->trigger( $this->mockOrder( 'Jadlog' ) );
+
+		Functions\expect( 'wc_get_order' )->once()->with( 999 )->andReturn( false );
+		$email->trigger( 999 );
+
+		self::assertCount( 1, \WC_Email::$sent );
+	}
+
 	public function test_plain_template_renders_tracking(): void {
 		$this->stubTemplateRendering();
 

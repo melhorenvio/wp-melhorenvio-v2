@@ -90,15 +90,12 @@ final class ShipmentEventRegistry {
 	}
 
 	public function statusLabel( string $event ): string {
-		switch ( $event ) {
-			case 'posted':
-				return __( 'Postado', 'melhor-envio-cotacao' );
-			case 'delivered':
-				return __( 'Entregue', 'melhor-envio-cotacao' );
-			case 'problem':
-				return __( 'Problema na entrega', 'melhor-envio-cotacao' );
-			default:
-				return '';
-		}
+		$labels = array(
+			'posted'    => __( 'Postado', 'melhor-envio-cotacao' ),
+			'delivered' => __( 'Entregue', 'melhor-envio-cotacao' ),
+			'problem'   => __( 'Problema na entrega', 'melhor-envio-cotacao' ),
+		);
+
+		return $labels[ $event ] ?? '';
 	}
 }

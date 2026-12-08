@@ -26,22 +26,14 @@ final class ShipmentEventService {
 	 * @return bool false quando o pedido não existe, o evento é desconhecido ou já foi notificado.
 	 */
 	public function handle( int $orderId, string $event ): bool {
-		if ( ! $this->registry->has( $event ) ) {
-			return false;
-		}
+		$order = $this->findOrder( $orderId, $event );
 
-		$order = wc_get_order( $orderId );
-
-		if ( ! $order instanceof \WC_Order ) {
+		// Backend pode reenviar o mesmo evento (retries, re-sync de rastreio): notifica uma vez só.
+		if ( $order === null || in_array( $event, $this->getNotifiedEvents( $order ), true ) ) {
 			return false;
 		}
 
 		$notifiedEvents = $this->getNotifiedEvents( $order );
-
-		// Backend pode reenviar o mesmo evento (retries, re-sync de rastreio): notifica uma vez só.
-		if ( in_array( $event, $notifiedEvents, true ) ) {
-			return false;
-		}
 
 		// Marca antes de notificar: uma falha no envio não deve gerar notificação duplicada no retry.
 		$notifiedEvents[] = $event;
@@ -52,6 +44,16 @@ final class ShipmentEventService {
 		$this->sendEmail( $order, $event );
 
 		return true;
+	}
+
+	private function findOrder( int $orderId, string $event ): ?\WC_Order {
+		if ( ! $this->registry->has( $event ) ) {
+			return null;
+		}
+
+		$order = wc_get_order( $orderId );
+
+		return $order instanceof \WC_Order ? $order : null;
 	}
 
 	/**

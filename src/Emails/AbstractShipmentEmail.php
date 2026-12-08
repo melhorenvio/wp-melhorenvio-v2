@@ -102,9 +102,6 @@ abstract class AbstractShipmentEmail extends \WC_Email {
 		$this->setup_locale();
 
 		try {
-			// A instância é reaproveitada entre pedidos: id inválido não pode enviar para o anterior.
-			$this->object = null;
-
 			if ( ! $order instanceof \WC_Order ) {
 				$order = wc_get_order( $order );
 			}
