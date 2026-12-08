@@ -66,9 +66,9 @@ final class ShipmentMetaEventController implements ControllerInterface {
 			}
 		}
 
-		if ( $changed !== array() ) {
-			$this->changedMeta[ $order->get_id() ] = $changed;
-		}
+		// Sobrescreve sempre: uma escrita anterior que não chegou ao save (WP_Error, batch) não
+		// pode deixar mudança pendente para a próxima escrita do mesmo pedido.
+		$this->changedMeta[ $order->get_id() ] = $changed;
 
 		return $order;
 	}
