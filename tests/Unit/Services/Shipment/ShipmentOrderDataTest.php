@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Tests\Unit\Services\Shipment;
 
+use Brain\Monkey\Functions;
 use MelhorEnvio\Services\Shipment\ShipmentOrderData;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
@@ -14,6 +15,7 @@ final class ShipmentOrderDataTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 		$this->data = new ShipmentOrderData();
 	}
 
@@ -102,5 +104,30 @@ final class ShipmentOrderDataTest extends TestCase {
 		$order->allows( 'get_shipping_methods' )->andReturn( $items );
 
 		return $order;
+	}
+
+	/**
+	 * @dataProvider trackingUrls
+	 */
+	public function test_tracking_url_only_trusts_melhor_rastreio( string $stored, string $code, string $expected ): void {
+		$order = Mockery::mock( 'WC_Order' );
+		$order->allows( 'get_meta' )->andReturnUsing(
+			static function ( string $key ) use ( $stored, $code ) {
+				return ShipmentOrderData::TRACKING_URL_META === $key ? $stored : ( ShipmentOrderData::TRACKING_CODE_META === $key ? $code : '' );
+			}
+		);
+
+		self::assertSame( $expected, ( new ShipmentOrderData() )->getTrackingUrl( $order ) );
+	}
+
+	public function trackingUrls(): array {
+		return array(
+			'link do Melhor Rastreio'           => array( 'https://melhorrastreio.com.br/rastreio/AA1BR', 'AA1BR', 'https://melhorrastreio.com.br/rastreio/AA1BR' ),
+			'subdomínio do Melhor Rastreio'     => array( 'https://app.melhorrastreio.com.br/x', 'AA1BR', 'https://app.melhorrastreio.com.br/x' ),
+			'URL de impressão antiga'           => array( 'https://melhorenvio.com.br/imprimir/abc.pdf', 'AA1BR', 'https://melhorrastreio.com.br/rastreio/AA1BR' ),
+			'domínio parecido não é confiável'  => array( 'https://melhorrastreio.com.br.evil.test/x', 'AA1BR', 'https://melhorrastreio.com.br/rastreio/AA1BR' ),
+			'vazia com código'                  => array( '', 'AA 1/BR', 'https://melhorrastreio.com.br/rastreio/AA%201%2FBR' ),
+			'sem código e sem link'             => array( '', '', '' ),
+		);
 	}
 }

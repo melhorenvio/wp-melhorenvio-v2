@@ -21,6 +21,7 @@ final class ShipmentMetaEventControllerTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 
 		$this->controller = new ShipmentMetaEventController( new ShipmentEventService( new ShipmentEventRegistry(), new ShipmentOrderData() ) );
 	}
@@ -70,6 +71,17 @@ final class ShipmentMetaEventControllerTest extends TestCase {
 
 		Actions\expectDone( 'melhor_envio_shipment_posted' )->never();
 		Actions\expectDone( 'melhor_envio_shipment_delivered' )->once();
+
+		$this->save( $order );
+	}
+
+	public function test_problem_write_notifies_only_problem(): void {
+		$code    = new \WC_Meta_Data( array( 'id' => 10, 'key' => ShipmentOrderData::TRACKING_CODE_META, 'value' => 'AA123456789BR' ) );
+		$problem = new \WC_Meta_Data( array( 'key' => ShipmentOrderData::PROBLEM_AT_META, 'value' => '2026-12-08T10:00:00-03:00' ) );
+		$order   = $this->mockOrder( array( $code, $problem ) );
+
+		Actions\expectDone( 'melhor_envio_shipment_problem' )->once();
+		Actions\expectDone( 'melhor_envio_shipment_posted' )->never();
 
 		$this->save( $order );
 	}

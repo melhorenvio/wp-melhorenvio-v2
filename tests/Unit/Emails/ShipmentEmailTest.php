@@ -22,6 +22,7 @@ final class ShipmentEmailTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 		Functions\stubTranslationFunctions();
 		Functions\stubEscapeFunctions();
 		Functions\when( 'wc_format_datetime' )->justReturn( '20/10/2026' );
@@ -307,7 +308,7 @@ final class ShipmentEmailTest extends TestCase {
 		self::assertSame( 'Ana & Bia, seu pedido saiu', \WC_Email::$sent[0]['subject'] );
 	}
 
-	public function test_html_without_tracking_url_has_no_track_button(): void {
+	public function test_html_without_tracking_url_links_to_melhor_rastreio_by_code(): void {
 		$this->stubTemplateRendering();
 
 		$email = new ShipmentPostedEmail();
@@ -316,9 +317,28 @@ final class ShipmentEmailTest extends TestCase {
 		);
 		$content = $email->get_content_html();
 
-		self::assertStringContainsString( self::TRACKING_CODE, $content );
-		self::assertStringNotContainsString( 'Rastrear pedido', $content );
-		self::assertStringNotContainsString( 'href=', $content );
+		self::assertStringContainsString( 'href="https://melhorrastreio.com.br/rastreio/' . self::TRACKING_CODE . '"', $content );
+	}
+
+	public function test_html_never_links_to_the_label_print_url(): void {
+		$this->stubTemplateRendering();
+
+		$email = new ShipmentPostedEmail();
+		$email->prepare(
+			$this->mockOrder(
+				'',
+				'Maria',
+				'comprador@example.com',
+				array(
+					ShipmentOrderData::TRACKING_CODE_META => self::TRACKING_CODE,
+					ShipmentOrderData::TRACKING_URL_META  => 'https://melhorenvio.com.br/imprimir/etiqueta.pdf',
+				)
+			)
+		);
+		$content = $email->get_content_html();
+
+		self::assertStringNotContainsString( 'imprimir', $content );
+		self::assertStringContainsString( 'https://melhorrastreio.com.br/rastreio/' . self::TRACKING_CODE, $content );
 	}
 
 	public function test_order_details_can_be_hidden_by_filter(): void {

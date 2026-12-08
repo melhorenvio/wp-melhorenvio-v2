@@ -5,19 +5,16 @@ declare(strict_types=1);
 namespace MelhorEnvio\Services\Shipment;
 
 use MelhorEnvio\Emails\AbstractShipmentEmail;
-use MelhorEnvio\Services\Admin\PluginModeService;
 use MelhorEnvio\Services\Order\OrderMetaPersister;
 
 /**
  * Processa os eventos de envio (postado, entregue, problema) de um pedido por dois caminhos,
- * cada um com o seu marcador de dedup:
+ * cada um com o seu marcador de dedup por evento + código de rastreio:
  *
- * - notify(): hooks públicos, meta de status e compatibilidade com plugins de rastreio.
- *   Chamado quando o backend grava as metas `_melhor_envio_*` no pedido
- *   (ShipmentMetaEventController) e também pela rota send_email, para o evento que não
- *   tem meta própria (problema na entrega).
- * - handle(): e-mail ao comprador, pela rota nativa
- *   `POST /wc/v3/orders/{id}/actions/send_email` (ShipmentEmailController).
+ * - notify(): hooks públicos, meta de status e compatibilidade com plugins de rastreio. Chamado
+ *   quando o backend grava as metas `_melhor_envio_*` no pedido (ShipmentMetaEventController).
+ * - handle(): e-mail ao comprador, pela rota nativa `POST /wc/v3/orders/{id}/actions/send_email`
+ *   (ShipmentEmailController).
  */
 final class ShipmentEventService {
 
@@ -46,46 +43,45 @@ final class ShipmentEventService {
 	}
 
 	/**
-	 * @return bool false quando o pedido não existe, o evento é desconhecido ou o e-mail e os
-	 *              hooks do evento já foram processados.
+	 * Um e-mail por evento e código de rastreio: etiqueta nova (reenvio) com outro código avisa de novo.
 	 */
-	public function handle( int $orderId, string $event ): bool {
-		if ( ! $this->registry->has( $event ) ) {
-			return false;
-		}
-
-		$order = wc_get_order( $orderId );
-
-		if ( ! $order instanceof \WC_Order ) {
-			return false;
-		}
-
-		$emailProcessed = $this->processEmail( $order, $event );
-		$hooksProcessed = PluginModeService::isIntegradorMode() && $this->notify( $order, $event );
-
-		return $emailProcessed || $hooksProcessed;
+	public function isNotified( \WC_Order $order, string $event ): bool {
+		return in_array( $this->eventKey( $order, $event ), $this->getEvents( $order, self::NOTIFIED_EVENTS_META ), true );
 	}
 
 	/**
-	 * Dispara os hooks do evento uma única vez por pedido, independente do e-mail.
-	 *
-	 * @return bool false quando o evento é desconhecido ou já foi notificado.
+	 * @return bool false quando o pedido não existe, o evento é desconhecido ou já foi enviado.
 	 */
-	public function notify( \WC_Order $order, string $event ): bool {
-		if ( ! $this->registry->has( $event ) ) {
+	public function handle( int $orderId, string $event ): bool {
+		$order = $this->findOrder( $orderId, $event );
+
+		// Backend pode reenviar o mesmo evento (retries, re-sync de rastreio): envia uma vez só.
+		if ( $order === null || $this->isNotified( $order, $event ) ) {
 			return false;
 		}
 
-		$hookedEvents = $this->getEvents( $order, self::HOOKED_EVENTS_META );
+		// Marca antes de enviar: uma falha no envio não deve gerar e-mail duplicado no retry.
+		$this->mark( $order, self::NOTIFIED_EVENTS_META, $event );
+		OrderMetaPersister::saveWithoutTouchingOrder( $order );
 
-		if ( in_array( $event, $hookedEvents, true ) ) {
+		$this->sendEmail( $order, $event );
+
+		return true;
+	}
+
+	/**
+	 * Dispara os hooks do evento uma vez por código de rastreio, independente do e-mail.
+	 *
+	 * @return bool false quando o evento é desconhecido ou já foi notificado com esse código.
+	 */
+	public function notify( \WC_Order $order, string $event ): bool {
+		if ( ! $this->registry->has( $event ) || in_array( $this->eventKey( $order, $event ), $this->getEvents( $order, self::HOOKED_EVENTS_META ), true ) ) {
 			return false;
 		}
 
 		$data = $this->orderData->build( $order, $event );
 
-		$hookedEvents[] = $event;
-		$order->update_meta_data( self::HOOKED_EVENTS_META, $hookedEvents );
+		$this->mark( $order, self::HOOKED_EVENTS_META, $event );
 
 		if ( $this->advancesStatus( $order, $event ) ) {
 			$order->update_meta_data( self::SHIPMENT_STATUS_META, $event );
@@ -95,7 +91,7 @@ final class ShipmentEventService {
 		$needsTrackingItem         = $data['tracking_code'] !== '' && ! $this->hasTrackingItem( $useShipmentTrackingPlugin ? $this->freshOrder( $order ) : $order, $data['tracking_code'] );
 
 		if ( $needsTrackingItem && ! $useShipmentTrackingPlugin ) {
-			$this->addTrackingItem( $order, $data );
+			$this->saveTrackingItem( $order, $data );
 		}
 
 		OrderMetaPersister::saveWithoutTouchingOrder( $order );
@@ -129,28 +125,30 @@ final class ShipmentEventService {
 		return true;
 	}
 
-	private function processEmail( \WC_Order $order, string $event ): bool {
-		$notifiedEvents = $this->getEvents( $order, self::NOTIFIED_EVENTS_META );
-
-		// Backend pode reenviar o mesmo evento (retries, re-sync de rastreio): envia uma vez só.
-		if ( in_array( $event, $notifiedEvents, true ) ) {
-			return false;
+	private function findOrder( int $orderId, string $event ): ?\WC_Order {
+		if ( ! $this->registry->has( $event ) ) {
+			return null;
 		}
 
-		// Marca antes de enviar: uma falha no envio não deve gerar e-mail duplicado no retry.
-		$notifiedEvents[] = $event;
-		$order->update_meta_data( self::NOTIFIED_EVENTS_META, $notifiedEvents );
+		$order = wc_get_order( $orderId );
 
-		OrderMetaPersister::saveWithoutTouchingOrder( $order );
+		return $order instanceof \WC_Order ? $order : null;
+	}
 
-		$this->sendEmail( $order, $event );
+	private function eventKey( \WC_Order $order, string $event ): string {
+		return $event . ':' . $this->orderData->getTrackingCode( $order );
+	}
 
-		return true;
+	private function mark( \WC_Order $order, string $metaKey, string $event ): void {
+		$events   = $this->getEvents( $order, $metaKey );
+		$events[] = $this->eventKey( $order, $event );
+
+		$order->update_meta_data( $metaKey, $events );
 	}
 
 	/**
 	 * Código de terceiros (plugins de WhatsApp, rastreio) não pode derrubar a escrita do
-	 * backend nem o e-mail ao comprador: a exceção vira log.
+	 * backend: a exceção vira log.
 	 */
 	private function runIsolated( callable $callback, \WC_Order $order, string $event ): void {
 		try {
@@ -189,9 +187,7 @@ final class ShipmentEventService {
 	}
 
 	private function hasTrackingItem( \WC_Order $order, string $trackingCode ): bool {
-		$items = $order->get_meta( self::TRACKING_ITEMS_META, true );
-
-		foreach ( is_array( $items ) ? $items : array() as $item ) {
+		foreach ( $this->getTrackingItems( $order ) as $item ) {
 			if ( is_array( $item ) && (string) ( $item['tracking_number'] ?? '' ) === $trackingCode ) {
 				return true;
 			}
@@ -200,11 +196,13 @@ final class ShipmentEventService {
 		return false;
 	}
 
-	private function addTrackingItem( \WC_Order $order, array $data ): void {
-		$items = $order->get_meta( self::TRACKING_ITEMS_META, true );
-		$items = is_array( $items ) ? $items : array();
-
-		$items[] = array(
+	/**
+	 * Código novo (ex.: o da transportadora depois do código do Melhor Envio) atualiza o item
+	 * "Melhor Envio" que já existe, em vez de deixar um segundo item com o código antigo.
+	 */
+	private function saveTrackingItem( \WC_Order $order, array $data ): void {
+		$items = $this->getTrackingItems( $order );
+		$item  = array(
 			'tracking_provider'        => '',
 			'custom_tracking_provider' => self::TRACKING_PROVIDER,
 			'custom_tracking_link'     => $data['tracking_url'],
@@ -214,7 +212,34 @@ final class ShipmentEventService {
 			'tracking_id'              => substr( hash( 'sha256', self::TRACKING_PROVIDER . '-' . $data['tracking_code'] ), 0, 32 ),
 		);
 
+		$index = $this->ownTrackingItemIndex( $items );
+
+		if ( $index === null ) {
+			$items[] = $item;
+		} else {
+			$items[ $index ] = $item;
+		}
+
 		$order->update_meta_data( self::TRACKING_ITEMS_META, $items );
+	}
+
+	/**
+	 * @return int|string|null
+	 */
+	private function ownTrackingItemIndex( array $items ) {
+		foreach ( $items as $index => $item ) {
+			if ( is_array( $item ) && ( $item['custom_tracking_provider'] ?? '' ) === self::TRACKING_PROVIDER ) {
+				return $index;
+			}
+		}
+
+		return null;
+	}
+
+	private function getTrackingItems( \WC_Order $order ): array {
+		$items = $order->get_meta( self::TRACKING_ITEMS_META, true );
+
+		return is_array( $items ) ? $items : array();
 	}
 
 	private static function shippedTimestamp( array $data ): int {
