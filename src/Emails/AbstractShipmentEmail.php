@@ -32,8 +32,8 @@ abstract class AbstractShipmentEmail extends \WC_Email {
 
 		$this->id             = $registry->templateId( $this->getEvent() );
 		$this->customer_email = true;
-		$this->title          = $this->getEmailTitle();
-		$this->description    = $this->getEmailDescription();
+		$this->title          = $this->getText( 'title' );
+		$this->description    = $this->getText( 'description' );
 		$this->template_html  = self::TEMPLATE_HTML;
 		$this->template_plain = self::TEMPLATE_PLAIN;
 		$this->template_base  = dirname( __DIR__, 2 ) . '/templates/';
@@ -60,16 +60,32 @@ abstract class AbstractShipmentEmail extends \WC_Email {
 	 */
 	abstract public function getEvent(): string;
 
-	abstract protected function getEmailTitle(): string;
-
-	abstract protected function getEmailDescription(): string;
+	abstract protected function isEnabledByDefault(): bool;
 
 	/**
-	 * Parágrafo de abertura do e-mail (aceita placeholders).
+	 * Textos padrão do e-mail: title e description (tela de configurações), subject, heading,
+	 * intro (parágrafo de abertura) e additional_content. Aceitam placeholders, menos os dois
+	 * primeiros.
+	 *
+	 * @return array{title: string, description: string, subject: string, heading: string, intro: string, additional_content: string}
 	 */
-	abstract protected function getDefaultIntro(): string;
+	abstract protected function getTexts(): array;
 
-	abstract protected function isEnabledByDefault(): bool;
+	public function get_default_subject() {
+		return $this->getText( 'subject' );
+	}
+
+	public function get_default_heading() {
+		return $this->getText( 'heading' );
+	}
+
+	public function get_default_additional_content() {
+		return $this->getText( 'additional_content' );
+	}
+
+	private function getText( string $key ): string {
+		return $this->getTexts()[ $key ] ?? '';
+	}
 
 	public function init_form_fields() {
 		parent::init_form_fields();
@@ -172,7 +188,7 @@ abstract class AbstractShipmentEmail extends \WC_Email {
 		return array(
 			'order'              => $this->object,
 			'email_heading'      => $this->get_heading(),
-			'intro'              => $plainText ? $this->format_string( $this->getDefaultIntro() ) : $this->withEscapedPlaceholders( fn() => $this->format_string( $this->getDefaultIntro() ) ),
+			'intro'              => $plainText ? $this->format_string( $this->getText( 'intro' ) ) : $this->withEscapedPlaceholders( fn() => $this->format_string( $this->getText( 'intro' ) ) ),
 			'additional_content' => $plainText ? $this->get_additional_content() : $this->withEscapedPlaceholders( fn() => $this->get_additional_content() ),
 			'event'              => $this->getEvent(),
 			'shipment_status'    => $this->placeholders['{shipment_status}'],
