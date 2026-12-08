@@ -325,8 +325,9 @@ if ( ! class_exists( 'WC_Email' ) ) {
 			return $this->settings[ $key ] ?? $empty_value;
 		}
 
+		/** Igual ao WC: o filtro recebe o objeto já carregado no e-mail. */
 		public function is_enabled() {
-			return 'yes' === $this->enabled;
+			return apply_filters( 'woocommerce_email_enabled_' . $this->id, 'yes' === $this->enabled, $this->object, $this );
 		}
 
 		public function format_string( $string ) {
@@ -357,8 +358,9 @@ if ( ! class_exists( 'WC_Email' ) ) {
 			return $this->format_string( $this->get_option( 'additional_content' ) );
 		}
 
+		/** Igual ao WC: o filtro pode trocar ou esvaziar o destinatário. */
 		public function get_recipient() {
-			return $this->recipient;
+			return (string) apply_filters( 'woocommerce_email_recipient_' . $this->id, $this->recipient, $this->object, $this );
 		}
 
 		public function get_content() {

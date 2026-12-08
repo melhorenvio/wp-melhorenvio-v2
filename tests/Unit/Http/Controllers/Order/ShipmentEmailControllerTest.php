@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Tests\Unit\Http\Controllers\Order;
 
+use Brain\Monkey\Actions;
+use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use MelhorEnvio\Emails\ShipmentDeliveredEmail;
 use MelhorEnvio\Emails\ShipmentPostedEmail;
@@ -32,6 +34,15 @@ final class ShipmentEmailControllerTest extends TestCase {
 		$registry         = new ShipmentEventRegistry();
 		$orderData        = new ShipmentOrderData();
 		$this->controller = new ShipmentEmailController( $registry, $orderData, new ShipmentEventService( $registry ) );
+	}
+
+	public function test_register_hooks_accepts_two_args_from_wc(): void {
+		Filters\expectAdded( 'woocommerce_rest_order_actions_email_valid_template_classes' )->once()->with( array( $this->controller, 'addValidTemplateClasses' ), 10, 2 );
+		Actions\expectAdded( 'woocommerce_rest_order_actions_email_send' )->once()->with( array( $this->controller, 'sendShipmentEmail' ), 10, 2 );
+
+		$this->controller->register();
+
+		$this->assertMockExpectationsMet();
 	}
 
 	public function test_register_hooks(): void {
@@ -95,6 +106,122 @@ final class ShipmentEmailControllerTest extends TestCase {
 		$this->controller->sendShipmentEmail( '123', 'melhor_envio_shipment_delivered' );
 
 		$this->assertMockExpectationsMet();
+	}
+
+	public function test_register_email_classes_tolerates_non_array_input(): void {
+		$emails = $this->controller->registerEmailClasses( null );
+
+		self::assertSame( self::OUR_KEYS, array_keys( $emails ) );
+	}
+
+	/**
+	 * Reproduz OrderActionsRestController::get_available_email_templates() e
+	 * get_email_template_by_id() (WC 9.8+): o filtro devolve CHAVES de WC()->mailer()->emails
+	 * e a rota localiza o template pelo ->id enviado em template_id.
+	 *
+	 * @dataProvider templateIds
+	 */
+	public function test_wc_route_resolves_our_template_ids_for_order_with_tracking( string $templateId, string $class ): void {
+		$available = $this->availableTemplatesLikeWc( $this->mockOrder( 'AA123456789BR' ) );
+
+		$matching = array_filter(
+			$available,
+			static function ( $template ) use ( $templateId ): bool {
+				return is_object( $template ) && $template->id === $templateId;
+			}
+		);
+
+		self::assertCount( 1, $matching, 'GET actions/email_templates deve listar ' . $templateId );
+		self::assertInstanceOf( $class, reset( $matching ) );
+		self::assertNotSame( '', reset( $matching )->title );
+	}
+
+	public function templateIds(): array {
+		return array(
+			'posted'    => array( 'melhor_envio_shipment_posted', ShipmentPostedEmail::class ),
+			'delivered' => array( 'melhor_envio_shipment_delivered', ShipmentDeliveredEmail::class ),
+			'problem'   => array( 'melhor_envio_shipment_problem', ShipmentProblemEmail::class ),
+		);
+	}
+
+	public function test_wc_route_does_not_list_our_templates_without_tracking(): void {
+		$available = $this->availableTemplatesLikeWc( $this->mockOrder( '' ) );
+
+		self::assertSame( array( 'WC_Email_Customer_Invoice' ), array_keys( $available ) );
+	}
+
+	public function test_send_twice_same_event_sends_only_once_and_other_event_still_goes(): void {
+		\WC_Email::$seed_settings['melhor_envio_shipment_delivered'] = array( 'enabled' => 'yes' );
+		Functions\stubEscapeFunctions();
+		Functions\when( 'wc_get_template_html' )->justReturn( '<p>conteúdo</p>' );
+		Functions\when( 'wc_format_datetime' )->justReturn( '20/10/2026' );
+
+		$meta  = array( ShipmentOrderData::TRACKING_CODE_META => 'AA123456789BR' );
+		$order = $this->statefulOrder( $meta );
+		Functions\when( 'wc_get_order' )->justReturn( $order );
+
+		$emails = $this->controller->registerEmailClasses( array() );
+		$mailer = Mockery::mock();
+		$mailer->allows( 'get_emails' )->andReturn( $emails );
+		$wc = Mockery::mock();
+		$wc->allows( 'mailer' )->andReturn( $mailer );
+		Functions\when( 'WC' )->justReturn( $wc );
+
+		$this->controller->sendShipmentEmail( 123, 'melhor_envio_shipment_posted' );
+		$this->controller->sendShipmentEmail( 123, 'melhor_envio_shipment_posted' );
+		$this->controller->sendShipmentEmail( 123, 'customer_completed_order' );
+		$this->controller->sendShipmentEmail( 123, 'melhor_envio_shipment_delivered' );
+		$this->controller->sendShipmentEmail( 123, 'melhor_envio_shipment_delivered' );
+
+		self::assertSame(
+			array( 'melhor_envio_shipment_posted', 'melhor_envio_shipment_delivered' ),
+			array_column( \WC_Email::$sent, 'id' )
+		);
+		self::assertSame( array( 'posted', 'delivered' ), $meta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function availableTemplatesLikeWc( $order ): array {
+		$all   = $this->controller->registerEmailClasses( array( 'WC_Email_Customer_Invoice' => (object) array( 'id' => 'customer_invoice' ) ) );
+		$valid = $this->controller->addValidTemplateClasses( array( 'WC_Email_Customer_Invoice' ), $order );
+		$valid = array_filter( array_unique( $valid ), 'is_string' );
+
+		return array_intersect_key( $all, array_fill_keys( $valid, '' ) );
+	}
+
+	/**
+	 * Pedido cujas metas gravadas via update_meta_data são lidas de volta por get_meta.
+	 *
+	 * @param array<string, mixed> $meta
+	 * @return \Mockery\MockInterface&\WC_Order
+	 */
+	private function statefulOrder( array &$meta ) {
+		$shippingItem = Mockery::mock( 'WC_Order_Item_Shipping' );
+		$shippingItem->allows( 'get_meta' )->andReturn( 'Correios' );
+
+		$order = Mockery::mock( 'WC_Order' );
+		$order->allows( 'get_meta' )->andReturnUsing(
+			static function ( string $key ) use ( &$meta ) {
+				return $meta[ $key ] ?? '';
+			}
+		);
+		$order->allows( 'update_meta_data' )->andReturnUsing(
+			static function ( string $key, $value ) use ( &$meta ): void {
+				$meta[ $key ] = $value;
+			}
+		);
+		$order->allows( 'save_meta_data' );
+		$order->shouldNotReceive( 'save' );
+		$order->allows( 'get_id' )->andReturn( 123 );
+		$order->allows( 'get_shipping_methods' )->andReturn( array( $shippingItem ) );
+		$order->allows( 'get_billing_email' )->andReturn( 'comprador@example.com' );
+		$order->allows( 'get_billing_first_name' )->andReturn( 'Maria' );
+		$order->allows( 'get_order_number' )->andReturn( '1001' );
+		$order->allows( 'get_date_created' )->andReturn( null );
+
+		return $order;
 	}
 
 	/**

@@ -85,27 +85,36 @@ abstract class AbstractShipmentEmail extends \WC_Email {
 	public function trigger( $order ): void {
 		$this->setup_locale();
 
-		if ( ! $order instanceof \WC_Order ) {
-			$order = wc_get_order( $order );
-		}
+		try {
+			// A instância é reaproveitada entre pedidos: id inválido não pode enviar para o anterior.
+			$this->object = null;
 
-		if ( $order instanceof \WC_Order ) {
+			if ( ! $order instanceof \WC_Order ) {
+				$order = wc_get_order( $order );
+			}
+
+			if ( ! $order instanceof \WC_Order ) {
+				return;
+			}
+
 			$this->prepare( $order );
-		}
 
-		// A rota send_email do WC não respeita o liga/desliga do e-mail; a checagem é nossa.
-		if ( $this->object instanceof \WC_Order && $this->is_enabled() ) {
+			// A rota send_email do WC não respeita o liga/desliga do e-mail; a checagem é nossa.
+			if ( ! $this->is_enabled() ) {
+				return;
+			}
+
 			if ( $this->get_recipient() ) {
 				$this->send( $this->get_recipient(), $this->get_subject(), $this->get_content(), $this->get_headers(), $this->get_attachments() );
 			} else {
 				wc_get_logger()->info(
-					sprintf( 'E-mail de rastreio "%s" não enviado: pedido %d sem e-mail do comprador.', $this->id, $this->object->get_id() ),
+					sprintf( 'E-mail de rastreio "%s" não enviado: pedido %d sem e-mail do comprador.', $this->id, $order->get_id() ),
 					array( 'source' => 'melhor-envio' )
 				);
 			}
+		} finally {
+			$this->restore_locale();
 		}
-
-		$this->restore_locale();
 	}
 
 	/**

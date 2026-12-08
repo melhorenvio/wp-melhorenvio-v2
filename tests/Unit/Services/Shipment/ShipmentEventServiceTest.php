@@ -97,6 +97,60 @@ final class ShipmentEventServiceTest extends TestCase {
 	}
 
 	/**
+	 * @dataProvider corruptedNotifiedEvents
+	 *
+	 * @param mixed $stored
+	 */
+	public function test_corrupted_notified_events_meta_is_sanitized( $stored, array $expected ): void {
+		$this->givenOrder( array( ShipmentEventService::NOTIFIED_EVENTS_META => $stored ) );
+		$this->givenMailer();
+
+		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
+		self::assertSame( $expected, $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
+		self::assertCount( 1, \WC_Email::$sent );
+	}
+
+	public function corruptedNotifiedEvents(): array {
+		return array(
+			'string solta'        => array( 'posted', array( 'posted' ) ),
+			'json em string'      => array( '["posted"]', array( 'posted' ) ),
+			'valores não string'  => array( array( 1, null, 'problem', array( 'x' ) ), array( 'problem', 'posted' ) ),
+			'array associativo'   => array( array( 'a' => 'problem' ), array( 'problem', 'posted' ) ),
+		);
+	}
+
+	public function test_event_is_marked_before_sending_so_failed_send_is_not_retried(): void {
+		$this->givenOrder();
+		$this->givenMailer();
+		Functions\when( 'wc_get_template_html' )->alias(
+			static function (): string {
+				throw new \RuntimeException( 'falha no template' );
+			}
+		);
+
+		try {
+			$this->service->handle( self::ORDER_ID, 'posted' );
+			self::fail( 'A falha no envio deveria propagar.' );
+		} catch ( \RuntimeException $exception ) {
+			self::assertSame( 'falha no template', $exception->getMessage() );
+		}
+
+		self::assertSame( array( 'posted' ), $this->savedMeta[ ShipmentEventService::NOTIFIED_EVENTS_META ] );
+		self::assertCount( 0, \WC_Email::$sent );
+	}
+
+	public function test_registered_email_of_another_class_is_not_triggered(): void {
+		$this->givenOrder();
+		$registry = new ShipmentEventRegistry();
+		$foreign  = Mockery::mock();
+		$foreign->shouldNotReceive( 'trigger' );
+		Functions\when( 'WC' )->justReturn( $this->mailerWith( array( $registry->emailKey( 'posted' ) => $foreign ) ) );
+
+		self::assertTrue( $this->service->handle( self::ORDER_ID, 'posted' ) );
+		self::assertCount( 0, \WC_Email::$sent );
+	}
+
+	/**
 	 * @param array<string, mixed> $meta Metas já existentes no pedido.
 	 * @return \Mockery\MockInterface&\WC_Order
 	 */
