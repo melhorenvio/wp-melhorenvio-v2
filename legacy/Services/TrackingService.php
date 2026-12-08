@@ -91,10 +91,10 @@ class TrackingService {
 	}
 
 	private function getTrackingUrl( $order, $tracking ) {
-		$url = esc_url( (string) $order->get_meta( self::TRACKING_URL_META ), array( 'http', 'https' ) );
+		$url = (string) $order->get_meta( self::TRACKING_URL_META );
 
-		if ( '' !== $url ) {
-			return $url;
+		if ( 0 === strpos( $url, self::MELHOR_RASTREIO_URL ) ) {
+			return esc_url( $url );
 		}
 
 		return esc_url( self::MELHOR_RASTREIO_URL . $tracking );

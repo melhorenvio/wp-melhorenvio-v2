@@ -46,12 +46,12 @@ final class TrackingServiceTest extends TestCase {
 		$order = $this->order(
 			array(
 				self::CODE_META_KEY => 'ME123BR',
-				self::URL_META_KEY  => 'https://rastreio.melhorenvio.com.br/ME123BR',
+				self::URL_META_KEY  => 'https://melhorrastreio.com.br/rastreio/AA123456789BR',
 			)
 		);
 
 		self::assertSame(
-			"<a target='_blank' href='https://rastreio.melhorenvio.com.br/ME123BR'>ME123BR</a>",
+			"<a target='_blank' href='https://melhorrastreio.com.br/rastreio/AA123456789BR'>ME123BR</a>",
 			$this->renderColumn( $order )
 		);
 	}
@@ -65,17 +65,27 @@ final class TrackingServiceTest extends TestCase {
 		);
 	}
 
-	public function test_column_ignores_tracking_url_without_http_scheme(): void {
+	/**
+	 * @dataProvider untrustedTrackingUrls
+	 */
+	public function test_column_ignores_tracking_url_outside_melhor_rastreio( string $url ): void {
 		$order = $this->order(
 			array(
 				self::CODE_META_KEY => 'ME123BR',
-				self::URL_META_KEY  => 'javascript:alert(1)',
+				self::URL_META_KEY  => $url,
 			)
 		);
 
 		self::assertSame(
 			"<a target='_blank' href='https://melhorrastreio.com.br/rastreio/ME123BR'>ME123BR</a>",
 			$this->renderColumn( $order )
+		);
+	}
+
+	public function untrustedTrackingUrls(): array {
+		return array(
+			'label print url' => array( 'https://www.melhorenvio.com.br/imprimir/abc123' ),
+			'script'          => array( 'javascript:alert(1)' ),
 		);
 	}
 
