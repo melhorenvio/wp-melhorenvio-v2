@@ -332,7 +332,7 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 	public function test_write_on_another_order_does_not_consume_the_pending_change(): void {
 		$order = $this->loadOrder();
 		$order->update_meta_data( ShipmentOrderData::TRACKING_CODE_META, self::TRACKING_CODE );
-		$this->controller->captureChangedMeta( $order, null, false );
+		$this->controller->captureChangedMeta( $order );
 		$order->save_meta_data();
 
 		$other = Mockery::mock( 'WC_Order' );
@@ -456,7 +456,7 @@ final class ShipmentMetaEventRestFlowTest extends TestCase {
 		}
 
 		$filtered = apply_filters( 'woocommerce_rest_pre_insert_shop_order_object', $order, null, false );
-		self::assertSame( $order, $this->controller->captureChangedMeta( $filtered, null, false ) );
+		self::assertSame( $order, $this->controller->captureChangedMeta( $filtered ) );
 
 		$order->save_meta_data();
 

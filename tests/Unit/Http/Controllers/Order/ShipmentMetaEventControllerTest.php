@@ -110,11 +110,11 @@ final class ShipmentMetaEventControllerTest extends TestCase {
 
 	public function test_order_creation_and_non_orders_are_ignored(): void {
 		$code  = new \WC_Meta_Data( array( 'key' => ShipmentOrderData::TRACKING_CODE_META, 'value' => 'AA123456789BR' ) );
-		$order = $this->mockOrder( array( $code ) );
+		$order = $this->mockOrder( array( $code ), 0 );
 
 		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
 
-		self::assertSame( $order, $this->controller->captureChangedMeta( $order, null, true ) );
+		self::assertSame( $order, $this->controller->captureChangedMeta( $order ) );
 		$this->controller->onOrderSaved( $order );
 
 		self::assertNull( $this->controller->captureChangedMeta( null ) );
@@ -132,7 +132,7 @@ final class ShipmentMetaEventControllerTest extends TestCase {
 	}
 
 	private function save( \WC_Order $order ): void {
-		self::assertSame( $order, $this->controller->captureChangedMeta( $order, null, false ) );
+		self::assertSame( $order, $this->controller->captureChangedMeta( $order ) );
 		$this->controller->onOrderSaved( $order );
 	}
 
@@ -140,7 +140,7 @@ final class ShipmentMetaEventControllerTest extends TestCase {
 	 * @param \WC_Meta_Data[] $metaData
 	 * @return \Mockery\MockInterface&\WC_Order
 	 */
-	private function mockOrder( array $metaData ) {
+	private function mockOrder( array $metaData, int $id = self::ORDER_ID ) {
 		$values = array();
 
 		foreach ( $metaData as $meta ) {
@@ -148,7 +148,7 @@ final class ShipmentMetaEventControllerTest extends TestCase {
 		}
 
 		$order = Mockery::mock( 'WC_Order' );
-		$order->allows( 'get_id' )->andReturn( self::ORDER_ID );
+		$order->allows( 'get_id' )->andReturn( $id );
 		$order->allows( 'get_meta_data' )->andReturn( $metaData );
 		$order->allows( 'get_meta' )->andReturnUsing(
 			static function ( string $key ) use ( $values ) {

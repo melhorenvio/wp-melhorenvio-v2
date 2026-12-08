@@ -13,8 +13,8 @@ WooCommerce (>= 9.8, OrderActionsRestController)
   → action woocommerce_rest_order_actions_email_send                    (plugin processa o evento)
 Plugin (ShipmentEventService)
   → dedup por _melhor_envio_notified_events
-  → hooks para WhatsApp/SMS, se ainda não dispararam na escrita das metas (ver hooks.md)
   → e-mail ao comprador (só se habilitado)
+  → hooks para WhatsApp/SMS, se ainda não dispararam na escrita das metas (ver hooks.md)
 WooCommerce adiciona a nota "Email template ... sent to ..." no pedido.
 ```
 

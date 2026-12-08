@@ -39,18 +39,18 @@ final class ShipmentMetaEventController implements ControllerInterface {
 			return;
 		}
 
-		add_filter( 'woocommerce_rest_pre_insert_shop_order_object', array( $this, 'captureChangedMeta' ), 10, 3 );
-		add_action( 'woocommerce_rest_insert_shop_order_object', array( $this, 'onOrderSaved' ), 10, 3 );
+		add_filter( 'woocommerce_rest_pre_insert_shop_order_object', array( $this, 'captureChangedMeta' ) );
+		add_action( 'woocommerce_rest_insert_shop_order_object', array( $this, 'onOrderSaved' ) );
 	}
 
 	/**
+	 * Pedido sendo criado ainda não tem id: só atualizações entram.
+	 *
 	 * @param mixed $order
-	 * @param mixed $request
-	 * @param mixed $creating
 	 * @return mixed
 	 */
-	public function captureChangedMeta( $order, $request = null, $creating = false ) {
-		if ( ! $order instanceof \WC_Order || $creating || ! $order->get_id() ) {
+	public function captureChangedMeta( $order ) {
+		if ( ! $order instanceof \WC_Order || ! $order->get_id() ) {
 			return $order;
 		}
 

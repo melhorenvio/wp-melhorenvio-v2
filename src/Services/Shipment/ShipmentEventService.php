@@ -210,7 +210,8 @@ final class ShipmentEventService {
 			'custom_tracking_link'     => $data['tracking_url'],
 			'tracking_number'          => $data['tracking_code'],
 			'date_shipped'             => self::shippedTimestamp( $data ),
-			'tracking_id'              => md5( self::TRACKING_PROVIDER . '-' . $data['tracking_code'] ),
+			// Identificador opaco do item (o AST só compara por igualdade); 32 caracteres como o md5 dele.
+			'tracking_id'              => substr( hash( 'sha256', self::TRACKING_PROVIDER . '-' . $data['tracking_code'] ), 0, 32 ),
 		);
 
 		$order->update_meta_data( self::TRACKING_ITEMS_META, $items );

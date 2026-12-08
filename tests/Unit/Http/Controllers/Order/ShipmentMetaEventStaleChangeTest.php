@@ -27,14 +27,14 @@ final class ShipmentMetaEventStaleChangeTest extends TestCase {
 
 		$changed        = new \WC_Meta_Data( array( 'id' => 10, 'key' => ShipmentOrderData::TRACKING_CODE_META, 'value' => 'QA000000001BR' ) );
 		$changed->value = 'QA000000009BR';
-		$controller->captureChangedMeta( $this->order( array( $changed ) ), null, false );
+		$controller->captureChangedMeta( $this->order( array( $changed ) ) );
 
 		$untouched = new \WC_Meta_Data( array( 'id' => 10, 'key' => ShipmentOrderData::TRACKING_CODE_META, 'value' => 'QA000000001BR' ) );
 		$order     = $this->order( array( $untouched ) );
 
 		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
 
-		$controller->captureChangedMeta( $order, null, false );
+		self::assertSame( $order, $controller->captureChangedMeta( $order ) );
 		$controller->onOrderSaved( $order );
 	}
 
