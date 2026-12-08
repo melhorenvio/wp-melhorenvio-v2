@@ -13,6 +13,7 @@ WooCommerce (>= 9.8, OrderActionsRestController)
   → action woocommerce_rest_order_actions_email_send                    (plugin processa o evento)
 Plugin (ShipmentEventService)
   → dedup por _melhor_envio_notified_events
+  → hooks para WhatsApp/SMS, se ainda não dispararam na escrita das metas (ver hooks.md)
   → e-mail ao comprador (só se habilitado)
 WooCommerce adiciona a nota "Email template ... sent to ..." no pedido.
 ```
@@ -76,6 +77,8 @@ add_filter( 'melhor_envio_shipment_email_show_order_details', '__return_false' )
 | `_melhor_envio_posted_at`         | backend (leitura)  | Data de postagem                                           |
 | `_melhor_envio_delivered_at`      | backend (leitura)  | Data de entrega                                            |
 | `_melhor_envio_notified_events`   | plugin             | Array de eventos já processados (dedup), ex.: `["posted"]` |
+
+Hooks, metas de status e compatibilidade com plugins de WhatsApp/SMS e de rastreio: [hooks.md](hooks.md).
 
 ## Entregabilidade
 

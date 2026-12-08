@@ -14,8 +14,10 @@ use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
+use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Providers\CoreServiceProvider;
 use MelhorEnvio\Services\Auth\SecretService;
@@ -81,6 +83,8 @@ final class CoreServiceProviderTest extends TestCase {
 			ShipmentOrderData::class,
 			ShipmentEventService::class,
 			ShipmentEmailController::class,
+			ShipmentMetaEventController::class,
+			JoinotifyShipmentController::class,
 		);
 
 		return array_combine(

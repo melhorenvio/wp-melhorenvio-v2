@@ -33,7 +33,7 @@ final class ShipmentEmailControllerTest extends TestCase {
 
 		$registry         = new ShipmentEventRegistry();
 		$orderData        = new ShipmentOrderData();
-		$this->controller = new ShipmentEmailController( $registry, $orderData, new ShipmentEventService( $registry ) );
+		$this->controller = new ShipmentEmailController( $registry, $orderData, new ShipmentEventService( $registry, $orderData ) );
 	}
 
 	public function test_register_hooks_accepts_two_args_from_wc(): void {
@@ -85,6 +85,7 @@ final class ShipmentEmailControllerTest extends TestCase {
 	 */
 	public function test_send_ignores_foreign_template_ids( $templateId ): void {
 		Functions\expect( 'wc_get_order' )->never();
+		Actions\expectDone( 'melhor_envio_shipment_event' )->never();
 
 		$this->controller->sendShipmentEmail( 123, $templateId );
 
