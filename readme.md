@@ -103,7 +103,6 @@ Nova versão com painel centralizado e conexão automática da conta Melhor Envi
 * Receber um token novo (no login ou na renovação) não recoloca mais o método Melhor Envio na zona "Brasil"; isso acontece só ao conectar a conta
 * Adiciona o método Melhor Envio em todas as zonas de entrega que cobrem o Brasil (ex.: zonas por estado), não só na zona "Brasil"
 * A loja passa para o modo Melhor Integrador ao salvar as primeiras configurações no painel, sem precisar clicar em "Migrar"
-* O checkout passa a seguir as configurações de campos do painel: quais documentos pedir (CPF, CNPJ ou ambos) e se Número e Bairro são obrigatórios
 * "Não exibir calculadora" da versão legado passa a ser migrado como calculadora desligada
 * Lê a chave da NF-e emitida pelo plugin WebmaniaBR e adiciona o filtro `melhorenvio_invoice_key` para outros emissores
 * Ao salvar a chave ou o XML da NF-e no pedido, o Melhor Integrador é avisado na hora, sem esperar a fila do WooCommerce
