@@ -8,6 +8,12 @@ class TrackingService {
 
 	const TRACKING_MELHOR_ENVIO = 'melhorenvio_tracking';
 
+	const TRACKING_CODE_META = '_melhor_envio_tracking_code';
+
+	const TRACKING_URL_META = '_melhor_envio_tracking_url';
+
+	const MELHOR_RASTREIO_URL = 'https://melhorrastreio.com.br/rastreio/';
+
 	/**
 	 * Save tracking order
 	 *
@@ -36,14 +42,13 @@ class TrackingService {
 		$order->save();
 	}
 
-	/**
-	 * Function to get tracking order
-	 *
-	 * @param int $orderId
-	 * @return string $tracking
-	 */
-
 	public function getTrackingOrder( $order ) {
+
+		$data = $order->get_meta( self::TRACKING_CODE_META );
+
+		if ( ! empty( $data ) ) {
+			return $data;
+		}
 
 		$data = $order->get_meta(self::TRACKING_MELHOR_ENVIO);
 
@@ -78,11 +83,21 @@ class TrackingService {
 		}
 
 		if ( ! empty( $tracking ) ) {
-			$this->addTrackingOrder( $orderId, $tracking );
+			$this->addTrackingOrder( $order->get_id(), $tracking );
 			return $tracking;
 		}
 
 		return null;
+	}
+
+	private function getTrackingUrl( $order, $tracking ) {
+		$url = esc_url( (string) $order->get_meta( self::TRACKING_URL_META ), array( 'http', 'https' ) );
+
+		if ( '' !== $url ) {
+			return $url;
+		}
+
+		return esc_url( self::MELHOR_RASTREIO_URL . $tracking );
 	}
 
 	/**
@@ -114,6 +129,7 @@ class TrackingService {
 			'woocommerce_my_account_my_orders_column_tracking',
 			function ( $order ) {
 				$text = 'Não disponível';
+				$data = null;
 				if ( $this->isWaitingToBePosted( $order ) ) {
 					$text = 'Aguardando postagem';
 					$data = ( new TrackingService() )->getTrackingOrder( $order );
@@ -121,7 +137,11 @@ class TrackingService {
 
 				echo wp_kses(
 					( ! empty( $data ) )
-						? sprintf( "<a target='_blank' href='https://melhorrastreio.com.br/rastreio/%s'>%s</a>", $data, $data )
+						? sprintf(
+							"<a target='_blank' href='%s'>%s</a>",
+							$this->getTrackingUrl( $order, $data ),
+							esc_html( $data )
+						)
 						: $text,
 					EscapeAllowedTags::allow_tags( array( 'div', 'a' ) )
 				);
