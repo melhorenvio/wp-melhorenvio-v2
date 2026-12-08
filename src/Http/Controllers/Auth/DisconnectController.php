@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Http\Controllers\Auth;
 
+use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
-use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
-use MelhorEnvio\Services\Quotation\QuotationTokenStore;
-use MelhorEnvio\Services\Shipping\ShippingZoneService;
-use MelhorEnvio\Services\Webhook\MelhorIntegradorWebhookService;
 use MelhorEnvio\Http\Controllers\Concerns\ValidatesAuthentication;
 use MelhorEnvio\Http\Controllers\RestEndpointContract;
 use WP_REST_Request;
@@ -20,26 +17,11 @@ final class DisconnectController extends RestEndpointContract {
 
 	private const ROUTE = '/disconnect';
 
-	private ShippingZoneService $shippingZoneSetup;
+	private DisconnectService $disconnectService;
 
-	private MelhorIntegradorWebhookService $webhookService;
-
-	private QuotationTokenStore $tokenStore;
-
-	private QuotationTokenRenewalScheduler $tokenRenewalScheduler;
-
-	public function __construct(
-		SecretService $secretManager,
-		ShippingZoneService $shippingZoneSetup,
-		MelhorIntegradorWebhookService $webhookService,
-		QuotationTokenStore $tokenStore,
-		QuotationTokenRenewalScheduler $tokenRenewalScheduler
-	) {
-		$this->secretManager         = $secretManager;
-		$this->shippingZoneSetup     = $shippingZoneSetup;
-		$this->webhookService        = $webhookService;
-		$this->tokenStore            = $tokenStore;
-		$this->tokenRenewalScheduler = $tokenRenewalScheduler;
+	public function __construct( SecretService $secretManager, DisconnectService $disconnectService ) {
+		$this->secretManager     = $secretManager;
+		$this->disconnectService = $disconnectService;
 	}
 
 	public function registerRoute(): void {
@@ -55,24 +37,11 @@ final class DisconnectController extends RestEndpointContract {
 	}
 
 	public function handleRequest(): WP_REST_Response {
-		$this->secretManager->deleteSecret();
-		$this->tokenStore->deleteToken();
-		$this->tokenStore->clearRenewalState();
-		$this->tokenRenewalScheduler->unschedule();
-		$this->shippingZoneSetup->removeMethod();
-		$this->deleteMelhorEnvioWebhooks();
+		$this->disconnectService->disconnect();
 
 		return new WP_REST_Response(
 			array( 'message' => 'Disconnected successfully.' ),
 			200
 		);
-	}
-
-	private function deleteMelhorEnvioWebhooks(): void {
-		foreach ( $this->webhookService->getWebhooks() as $webhook ) {
-			if ( $this->webhookService->isMelhorIntegradorWebhook( $webhook ) ) {
-				$webhook->delete( true );
-			}
-		}
 	}
 }

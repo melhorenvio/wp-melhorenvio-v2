@@ -6,6 +6,7 @@ namespace MelhorEnvio\Tests\Unit\Http\Controllers\Auth;
 
 use Brain\Monkey\Functions;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
+use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
 use MelhorEnvio\Services\Quotation\QuotationTokenRenewalService;
@@ -34,10 +35,13 @@ final class DisconnectControllerTest extends TestCase {
 		$tokenStore       = new QuotationTokenStore();
 		$this->controller = new DisconnectController(
 			$secrets,
-			new ShippingZoneService(),
-			new MelhorIntegradorWebhookService(),
-			$tokenStore,
-			new QuotationTokenRenewalScheduler( $tokenStore, new QuotationTokenRenewalService( $secrets, $tokenStore ), $secrets )
+			new DisconnectService(
+				$secrets,
+				new ShippingZoneService(),
+				new MelhorIntegradorWebhookService(),
+				$tokenStore,
+				new QuotationTokenRenewalScheduler( $tokenStore, new QuotationTokenRenewalService( $secrets, $tokenStore ), $secrets )
+			)
 		);
 	}
 
