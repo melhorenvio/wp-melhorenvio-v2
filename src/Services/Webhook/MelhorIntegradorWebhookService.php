@@ -69,9 +69,15 @@ final class MelhorIntegradorWebhookService {
 	}
 
 	/**
+	 * Vazio quando o WooCommerce não está carregado (ex.: plugin excluído com o WooCommerce desativado).
+	 *
 	 * @return \WC_Webhook[]
 	 */
 	public function getWebhooks( string $status = '' ): array {
+		if ( ! class_exists( 'WC_Data_Store' ) || ! class_exists( 'WC_Webhook' ) ) {
+			return array();
+		}
+
 		$ids = \WC_Data_Store::load( 'webhook' )->get_webhooks_ids( $status );
 
 		return array_map(

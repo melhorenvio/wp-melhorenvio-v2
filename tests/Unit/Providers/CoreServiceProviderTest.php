@@ -22,6 +22,7 @@ use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Settings\MigrateModeController;
 use MelhorEnvio\Providers\CoreServiceProvider;
+use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
@@ -82,6 +83,7 @@ final class CoreServiceProviderTest extends TestCase {
 			PostalCodeLocationClientService::class,
 			ShippingZoneService::class,
 			QuotationTokenController::class,
+			DisconnectService::class,
 			DisconnectController::class,
 			MigrateModeController::class,
 			ModeNoticeController::class,
@@ -135,10 +137,14 @@ final class CoreServiceProviderTest extends TestCase {
 		self::assertSame( $this->container->get( SecretService::class ), self::property( $renewal, 'secrets' ) );
 		self::assertSame( $renewal, self::property( $this->container->get( QuotationTokenRenewalScheduler::class ), 'tokenRenewal' ) );
 		self::assertSame( $store, self::property( $this->container->get( QuotationTokenController::class ), 'tokenStore' ) );
-		self::assertSame( $store, self::property( $this->container->get( DisconnectController::class ), 'tokenStore' ) );
+		self::assertSame( $store, self::property( $this->container->get( DisconnectService::class ), 'tokenStore' ) );
 		self::assertSame(
 			$this->container->get( QuotationTokenRenewalScheduler::class ),
-			self::property( $this->container->get( DisconnectController::class ), 'tokenRenewalScheduler' )
+			self::property( $this->container->get( DisconnectService::class ), 'tokenRenewalScheduler' )
+		);
+		self::assertSame(
+			$this->container->get( DisconnectService::class ),
+			self::property( $this->container->get( DisconnectController::class ), 'disconnectService' )
 		);
 		self::assertSame( $store, self::property( $this->container->get( QuotationTokenNoticeController::class ), 'tokenStore' ) );
 	}

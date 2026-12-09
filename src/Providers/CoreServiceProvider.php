@@ -10,6 +10,7 @@ use MelhorEnvio\Database\Repositories\WordPressDatabaseRepository;
 use MelhorEnvio\Http\Controllers\Admin\AdminMenuController;
 use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
 use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
+use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
@@ -110,8 +111,8 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			)
 		);
 		$this->container->singleton(
-			DisconnectController::class,
-			static fn( Container $container ) => new DisconnectController(
+			DisconnectService::class,
+			static fn( Container $container ) => new DisconnectService(
 				$container->get( SecretService::class ),
 				$container->get( ShippingZoneService::class ),
 				$container->get( MelhorIntegradorWebhookService::class ),
@@ -123,6 +124,13 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			MigrateModeController::class,
 			static fn( Container $container ) => new MigrateModeController(
 				$container->get( SecretService::class )
+			)
+		);
+		$this->container->singleton(
+			DisconnectController::class,
+			static fn( Container $container ) => new DisconnectController(
+				$container->get( SecretService::class ),
+				$container->get( DisconnectService::class )
 			)
 		);
 		$this->container->singleton( ModeNoticeController::class, ModeNoticeController::class );
