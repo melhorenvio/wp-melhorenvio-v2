@@ -13,6 +13,22 @@ final class IntegradorSettingsService {
 	private const LEGACY_HIDDEN_POSITION      = 'none';
 	private const DEFAULT_CALCULATOR_POSITION = 'woocommerce_before_add_to_cart_button';
 
+	public const DOCUMENT_TYPE_BOTH      = 'both';
+	public const DOCUMENT_TYPE_CPF_ONLY  = 'cpf_only';
+	public const DOCUMENT_TYPE_CNPJ_ONLY = 'cnpj_only';
+
+	private const DOCUMENT_TYPES = [
+		self::DOCUMENT_TYPE_BOTH,
+		self::DOCUMENT_TYPE_CPF_ONLY,
+		self::DOCUMENT_TYPE_CNPJ_ONLY,
+	];
+
+	private const CHECKOUT_DEFAULTS = [
+		'document_type'        => self::DOCUMENT_TYPE_BOTH,
+		'require_number'       => true,
+		'require_neighborhood' => true,
+	];
+
 	public function getSettings(): array {
 		$stored = get_option( self::OPTION_KEY );
 
@@ -35,10 +51,25 @@ final class IntegradorSettingsService {
 		return (bool) $updated;
 	}
 
+	/**
+	 * Lojas que salvaram a tela do MI antes do contrato de checkout (ou só com {calculator})
+	 * não têm 'checkout' na option: completa com os padrões (both/true/true), que são o
+	 * comportamento de antes das configurações existirem.
+	 */
 	public function getCheckoutSettings(): array {
 		$settings = $this->getSettings();
+		$checkout = isset( $settings['checkout'] ) && is_array( $settings['checkout'] ) ? $settings['checkout'] : array();
 
-		return $settings['checkout'] ?? array();
+		$checkout = array_merge( self::CHECKOUT_DEFAULTS, $checkout );
+
+		if ( ! in_array( $checkout['document_type'], self::DOCUMENT_TYPES, true ) ) {
+			$checkout['document_type'] = self::CHECKOUT_DEFAULTS['document_type'];
+		}
+
+		$checkout['require_number']       = (bool) $checkout['require_number'];
+		$checkout['require_neighborhood'] = (bool) $checkout['require_neighborhood'];
+
+		return $checkout;
 	}
 
 	private function getLegacySettings(): array {

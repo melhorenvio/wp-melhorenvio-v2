@@ -12,6 +12,12 @@ final class IntegradorSettingsServiceTest extends TestCase {
 
 	private const OPTION_KEY = 'melhor_envio_integrador_settings';
 
+	private const CHECKOUT_DEFAULTS = array(
+		'document_type'        => 'both',
+		'require_number'       => true,
+		'require_neighborhood' => true,
+	);
+
 	private IntegradorSettingsService $service;
 
 	protected function setUp(): void {
@@ -230,16 +236,84 @@ final class IntegradorSettingsServiceTest extends TestCase {
 		self::assertFalse( $this->service->saveSettings( array( 'new' => true ) ) );
 	}
 
-	public function test_get_checkout_settings_returns_checkout_section(): void {
-		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'show_delivery_time' => true ) ) ) );
+	public function test_get_checkout_settings_returns_saved_checkout_section(): void {
+		$checkout = array(
+			'document_type'        => 'cnpj_only',
+			'require_number'       => false,
+			'require_neighborhood' => false,
+		);
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => $checkout ) ) );
 
-		self::assertSame( array( 'show_delivery_time' => true ), $this->service->getCheckoutSettings() );
+		self::assertSame( $checkout, $this->service->getCheckoutSettings() );
 	}
 
-	public function test_get_checkout_settings_returns_empty_array_when_section_missing(): void {
-		$this->givenOptions( array( self::OPTION_KEY => array( 'calculator' => array( 'enabled' => true ) ) ) );
+	public function test_get_checkout_settings_keeps_unknown_keys(): void {
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'show_delivery_time' => true ) ) ) );
 
-		self::assertSame( array(), $this->service->getCheckoutSettings() );
+		self::assertTrue( $this->service->getCheckoutSettings()['show_delivery_time'] );
+	}
+
+	/**
+	 * @dataProvider optionsWithoutCheckoutSection
+	 *
+	 * @param array<string, mixed> $options
+	 */
+	public function test_get_checkout_settings_returns_defaults_when_section_missing( array $options ): void {
+		$this->givenOptions( $options );
+
+		self::assertSame( self::CHECKOUT_DEFAULTS, $this->service->getCheckoutSettings() );
+	}
+
+	public function optionsWithoutCheckoutSection(): array {
+		return array(
+			'nothing saved'          => array( array() ),
+			'only calculator saved'  => array( array( self::OPTION_KEY => array( 'calculator' => array( 'enabled' => true ) ) ) ),
+			'checkout is not array'  => array( array( self::OPTION_KEY => array( 'checkout' => 'both' ) ) ),
+			'empty checkout section' => array( array( self::OPTION_KEY => array( 'checkout' => array(), 'calculator' => array() ) ) ),
+		);
+	}
+
+	public function test_get_checkout_settings_fills_missing_keys_with_defaults(): void {
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'require_number' => false ) ) ) );
+
+		self::assertSame(
+			array(
+				'document_type'        => 'both',
+				'require_number'       => false,
+				'require_neighborhood' => true,
+			),
+			$this->service->getCheckoutSettings()
+		);
+	}
+
+	/**
+	 * @dataProvider invalidDocumentTypes
+	 *
+	 * @param mixed $documentType
+	 */
+	public function test_get_checkout_settings_falls_back_to_both_for_unknown_document_type( $documentType ): void {
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'document_type' => $documentType ) ) ) );
+
+		self::assertSame( 'both', $this->service->getCheckoutSettings()['document_type'] );
+	}
+
+	public function invalidDocumentTypes(): array {
+		return array(
+			'unknown string' => array( 'rg_only' ),
+			'null'           => array( null ),
+			'integer'        => array( 1 ),
+		);
+	}
+
+	public function test_get_checkout_settings_casts_require_flags_to_bool(): void {
+		$this->givenOptions(
+			array( self::OPTION_KEY => array( 'checkout' => array( 'require_number' => '0', 'require_neighborhood' => 1 ) ) )
+		);
+
+		$checkout = $this->service->getCheckoutSettings();
+
+		self::assertFalse( $checkout['require_number'] );
+		self::assertTrue( $checkout['require_neighborhood'] );
 	}
 
 	/**
