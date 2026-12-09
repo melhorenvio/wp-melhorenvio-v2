@@ -106,7 +106,7 @@ Nova versão com painel centralizado e conexão automática da conta Melhor Envi
 * "Não exibir calculadora" da versão legado passa a ser migrado como calculadora desligada
 * Lê a chave da NF-e emitida pelo plugin WebmaniaBR e adiciona o filtro `melhorenvio_invoice_key` para outros emissores
 * Ao salvar a chave ou o XML da NF-e no pedido, o Melhor Integrador é avisado na hora, sem esperar a fila do WooCommerce
-* O banner de migração informa que a versão atual será descontinuada em janeiro de 2027
+* O banner de migração informa que a versão atual terá suporte até 31/01/2027
 * Declara compatibilidade com WordPress 7.2
 * Novos e-mails do WooCommerce ao comprador quando o pedido é enviado, entregue ou tem problema na entrega, com código e link de rastreio (WooCommerce 9.8 ou superior); personalizáveis em WooCommerce > Configurações > E-mails
 * Novos hooks `melhor_envio_shipment_event` e `melhor_envio_shipment_{evento}` e gatilhos no Joinotify para avisar o comprador por WhatsApp; o rastreio também é gravado no formato do WooCommerce Shipment Tracking, lido por plugins como o Advanced Shipment Tracking
