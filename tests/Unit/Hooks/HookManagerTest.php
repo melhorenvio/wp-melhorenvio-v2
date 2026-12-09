@@ -25,7 +25,6 @@ use MelhorEnvio\Http\Controllers\Order\OrderInvoiceKeyMetaBoxController;
 use MelhorEnvio\Http\Controllers\Order\OrderMetaBackfillController;
 use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
 use MelhorEnvio\Http\Controllers\Order\OrderNoteInvoiceKeyController;
-use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Settings\GetSettingsController;
@@ -67,7 +66,6 @@ final class HookManagerTest extends TestCase {
 		InvoiceProviderKeyController::class,
 		OrderBulkImportController::class,
 		OrderBulkImportNoticeController::class,
-		ShipmentEmailController::class,
 		ShipmentMetaEventController::class,
 		JoinotifyShipmentController::class,
 	);
