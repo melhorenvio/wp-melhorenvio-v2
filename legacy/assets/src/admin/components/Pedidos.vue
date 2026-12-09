@@ -179,7 +179,7 @@
             A nova versão do Melhor Envio para WooCommerce está disponível! ✨
           </h2>
           <p class="me-migrate-card__description">
-            Refizemos a experiência de ponta a ponta para acabar com as instabilidades. Faça a migração para ter mais controle e automatizar sua rotina sem complicações. A versão atual será descontinuada em janeiro de 2027, e a migração leva poucos minutos.
+            Refizemos a experiência de ponta a ponta para acabar com as instabilidades. Faça a migração para ter mais controle e automatizar sua rotina sem complicações. A versão atual terá suporte até 31/01/2027, e a migração leva poucos minutos.
           </p>
           <ul class="me-migrate-card__chips">
             <li class="me-migrate-card__chip">📦 Etiquetas em lote</li>
