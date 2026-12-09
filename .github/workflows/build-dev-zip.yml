@@ -34,7 +34,7 @@ jobs:
       - name: Point Melhor Integrador to staging URL
         if: ${{ inputs.environment == 'dev' }}
         run: |
-          for f in melhor-envio-beta.php src/Http/Controllers/Admin/AdminPageController.php; do
+          for f in melhor-envio-beta.php src/Http/Controllers/Admin/AdminPageController.php src/Support/MelhorIntegradorBaseUrl.php; do
             [ -f "$f" ] && sed -i "s#https://woocommerceenvios.com#https://wordpress-envios.melhorenvio.work#g" "$f"
           done
 

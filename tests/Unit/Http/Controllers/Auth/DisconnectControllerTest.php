@@ -7,6 +7,9 @@ namespace MelhorEnvio\Tests\Unit\Http\Controllers\Auth;
 use Brain\Monkey\Functions;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Services\Auth\SecretService;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalService;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Services\Shipping\ShippingZoneService;
 use MelhorEnvio\Services\Webhook\MelhorIntegradorWebhookService;
 use MelhorEnvio\Tests\TestCase;
@@ -21,12 +24,21 @@ final class DisconnectControllerTest extends TestCase {
 
 	private const SECRET_OPTION = 'melhor_envio_integrador_secret';
 	private const TOKEN_OPTION  = 'melhor_envio_integrador_quotation_token';
+	private const RENEWAL_HOOK  = 'melhor_envio_integrador_quotation_token_renewal';
 
 	private DisconnectController $controller;
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->controller = new DisconnectController( new SecretService(), new ShippingZoneService(), new MelhorIntegradorWebhookService() );
+		$secrets          = new SecretService();
+		$tokenStore       = new QuotationTokenStore();
+		$this->controller = new DisconnectController(
+			$secrets,
+			new ShippingZoneService(),
+			new MelhorIntegradorWebhookService(),
+			$tokenStore,
+			new QuotationTokenRenewalScheduler( $tokenStore, new QuotationTokenRenewalService( $secrets, $tokenStore ), $secrets )
+		);
 	}
 
 	public function test_register_hooks_route_registration_into_rest_api_init(): void {
@@ -60,6 +72,7 @@ final class DisconnectControllerTest extends TestCase {
 	public function test_handle_request_clears_credentials_shipping_method_and_webhooks(): void {
 		Functions\expect( 'delete_option' )->once()->with( self::SECRET_OPTION )->andReturn( true );
 		Functions\expect( 'delete_option' )->once()->with( self::TOKEN_OPTION )->andReturn( true );
+		$this->givenTokenRenewalCleanup();
 
 		WC_Shipping_Zone::$records[2] = array(
 			'locations' => array( (object) array( 'type' => 'country', 'code' => 'BR' ) ),
@@ -88,6 +101,8 @@ final class DisconnectControllerTest extends TestCase {
 
 	public function test_handle_request_keeps_unrelated_webhooks(): void {
 		Functions\when( 'delete_option' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
 		$this->givenWebhooks(
 			array(
 				21 => 'https://example.com/melhorenvio',
@@ -103,6 +118,8 @@ final class DisconnectControllerTest extends TestCase {
 
 	public function test_handle_request_succeeds_without_webhooks_or_zones(): void {
 		Functions\when( 'delete_option' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
 		$this->givenWebhooks( array() );
 
 		$response = $this->controller->handleRequest();
@@ -112,8 +129,10 @@ final class DisconnectControllerTest extends TestCase {
 		self::assertSame( array(), WC_Shipping_Zone::$instances );
 	}
 
-	public function test_handle_request_only_removes_method_from_brazil_zones(): void {
+	public function test_handle_request_removes_method_from_every_zone(): void {
 		Functions\when( 'delete_option' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
 		WC_Shipping_Zone::$records[8] = array(
 			'locations' => array( (object) array( 'type' => 'country', 'code' => 'PT' ) ),
 			'methods'   => array( (object) array( 'id' => 'melhor_envio', 'instance_id' => 30 ) ),
@@ -123,7 +142,23 @@ final class DisconnectControllerTest extends TestCase {
 
 		$this->controller->handleRequest();
 
-		self::assertSame( array(), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
+		self::assertSame( array( 30 ), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
+	}
+
+	private function givenTokenRenewalCleanup(): void {
+		Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( self::RENEWAL_HOOK );
+		Functions\expect( 'delete_transient' )->once()->with( 'melhor_envio_integrador_quotation_token_renewing' );
+
+		foreach (
+			array(
+				'melhor_envio_integrador_quotation_token_expires_at',
+				'melhor_envio_integrador_quotation_token_rejected_secret_hash',
+				'melhor_envio_integrador_quotation_token_blocked_until',
+				'melhor_envio_integrador_quotation_token_error',
+			) as $option
+		) {
+			Functions\expect( 'delete_option' )->once()->with( $option )->andReturn( true );
+		}
 	}
 
 	/**

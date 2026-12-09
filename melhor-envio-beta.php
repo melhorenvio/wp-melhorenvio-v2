@@ -3,14 +3,14 @@
 Plugin Name: Melhor Envio
 Plugin URI: https://melhorenvio.com.br
 Description: Cotação, compra de etiquetas e gestão de fretes, com conexão automática à sua conta Melhor Envio e toda a gestão centralizada em um painel integrado.
-Version: 3.0.8
+Version: 3.1.0
 Author: Melhor Envio
 Author URI: https://melhorenvio.com.br
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 Text Domain: melhor-envio-cotacao
 Requires Plugins: woocommerce
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 4.0
 WC tested up to: 11.2
@@ -72,6 +72,7 @@ use MelhorEnvio\Services\ListPluginsIncompatiblesService;
 use MelhorEnvio\Services\SessionNoticeService;
 use MelhorEnvio\Helpers\SessionHelper;
 use MelhorEnvio\Helpers\EscapeAllowedTags;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
 
 /**
  * Melhor_Envio_Plugin class
@@ -107,6 +108,8 @@ final class Melhor_Envio_Plugin
         $this->define_constants();
 
         register_activation_hook(__FILE__, array($this, 'activate'));
+
+        register_deactivation_hook(__FILE__, array(QuotationTokenRenewalScheduler::class, 'onPluginDeactivation'));
 
         add_action('plugins_loaded', array($this, 'init_plugin'), 9, false);
 

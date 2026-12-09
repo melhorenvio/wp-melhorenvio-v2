@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace MelhorEnvio\Http\Controllers\Frontend;
 
 use MelhorEnvio\Services\Admin\PluginModeService;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
 
 final class ProductShippingCalculatorController {
 
 	private IntegradorSettingsService $settingsService;
+	private QuotationTokenStore $tokenStore;
 
-	public function __construct( IntegradorSettingsService $settingsService ) {
+	public function __construct( IntegradorSettingsService $settingsService, QuotationTokenStore $tokenStore ) {
 		$this->settingsService = $settingsService;
+		$this->tokenStore      = $tokenStore;
 	}
 
 	public function register(): void {
@@ -26,7 +29,7 @@ final class ProductShippingCalculatorController {
 			return;
 		}
 
-		if ( empty( get_option( 'melhor_envio_integrador_quotation_token' ) ) ) {
+		if ( $this->tokenStore->getToken() === null ) {
 			return;
 		}
 

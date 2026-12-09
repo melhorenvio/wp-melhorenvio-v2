@@ -144,11 +144,29 @@ if ( ! class_exists( 'WC_Shipping_Zone' ) ) {
 		}
 
 		public function get_shipping_methods( bool $enabled_only = false, string $context = 'admin' ): array {
-			return $this->methods;
+			if ( ! $enabled_only ) {
+				return $this->methods;
+			}
+
+			return array_values(
+				array_filter(
+					$this->methods,
+					static function ( $method ): bool {
+						return ( $method->enabled ?? 'yes' ) === 'yes';
+					}
+				)
+			);
 		}
 
 		public function add_shipping_method( string $type ): int {
 			$this->added_methods[] = $type;
+			$method                = (object) array( 'id' => $type, 'instance_id' => 1000 + count( $this->added_methods ) );
+			$this->methods[]       = $method;
+
+			if ( $this->id !== null && isset( self::$records[ $this->id ] ) ) {
+				self::$records[ $this->id ]['methods'][] = $method;
+			}
+
 			return count( $this->added_methods );
 		}
 
@@ -249,6 +267,197 @@ if ( ! class_exists( 'WC_Shipping_Method' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WC_Meta_Data' ) ) {
+	/**
+	 * Minimal WC_Meta_Data: same change tracking as WooCommerce (data x current_data, strict compare).
+	 * new WC_Meta_Data( array( 'id' => 10, 'key' => 'k', 'value' => 'v' ) ); $meta->value = 'x';
+	 */
+	class WC_Meta_Data {
+
+		private array $current_data;
+
+		private array $data;
+
+		public function __construct( array $meta = array() ) {
+			$this->current_data = $meta;
+			$this->data         = $meta;
+		}
+
+		public function __set( $key, $value ) {
+			$this->current_data[ $key ] = $value;
+		}
+
+		public function __isset( $key ) {
+			return array_key_exists( $key, $this->current_data );
+		}
+
+		public function __get( $key ) {
+			return $this->current_data[ $key ] ?? null;
+		}
+
+		public function get_changes() {
+			$changes = array();
+			foreach ( $this->current_data as $id => $value ) {
+				if ( ! array_key_exists( $id, $this->data ) || $value !== $this->data[ $id ] ) {
+					$changes[ $id ] = $value;
+				}
+			}
+			return $changes;
+		}
+	}
+}
+
+if ( ! class_exists( 'WC_Email' ) ) {
+	/**
+	 * Base class for src/Emails. Seed settings per email id before instantiation:
+	 * WC_Email::$seed_settings['melhor_envio_shipment_posted'] = array( 'enabled' => 'no' );
+	 * send() records array( id, to, subject, content ) into WC_Email::$sent.
+	 */
+	class WC_Email {
+
+		/** @var array<string, array<string, mixed>> */
+		public static $seed_settings = array();
+
+		/** @var array<int, array{id: string, to: string, subject: string, content: string}> */
+		public static $sent = array();
+
+		public $id = '';
+
+		public $title = '';
+
+		public $description = '';
+
+		public $customer_email = false;
+
+		public $email_group = '';
+
+		public $template_html = '';
+
+		public $template_plain = '';
+
+		public $template_base;
+
+		public $placeholders = array();
+
+		public $object;
+
+		public $recipient = '';
+
+		public $enabled = 'yes';
+
+		public $form_fields = array();
+
+		public $settings = array();
+
+		public function __construct() {
+			$this->placeholders = array_merge( array( '{site_title}' => 'Loja Teste' ), $this->placeholders );
+
+			$this->init_form_fields();
+			$this->init_settings();
+
+			$this->enabled = $this->get_option( 'enabled' );
+		}
+
+		public function init_form_fields() {
+			$this->form_fields = array(
+				'enabled'            => array( 'default' => 'yes' ),
+				'subject'            => array( 'default' => '' ),
+				'heading'            => array( 'default' => '' ),
+				'additional_content' => array( 'default' => $this->get_default_additional_content() ),
+			);
+		}
+
+		public function init_settings(): void {
+			$defaults = array_map(
+				static function ( array $field ) {
+					return $field['default'] ?? '';
+				},
+				$this->form_fields
+			);
+
+			$this->settings = array_merge( $defaults, self::$seed_settings[ $this->id ] ?? array() );
+		}
+
+		/** @return mixed */
+		public function get_option( $key, $empty_value = null ) {
+			return $this->settings[ $key ] ?? $empty_value;
+		}
+
+		/** Igual ao WC: o filtro recebe o objeto já carregado no e-mail. */
+		public function is_enabled() {
+			return apply_filters( 'woocommerce_email_enabled_' . $this->id, 'yes' === $this->enabled, $this->object, $this );
+		}
+
+		public function format_string( $string ) {
+			return str_replace( array_keys( $this->placeholders ), array_values( $this->placeholders ), (string) $string );
+		}
+
+		public function get_default_subject() {
+			return '';
+		}
+
+		public function get_default_heading() {
+			return '';
+		}
+
+		public function get_default_additional_content() {
+			return '';
+		}
+
+		public function get_subject() {
+			return $this->format_string( $this->get_option( 'subject' ) ?: $this->get_default_subject() );
+		}
+
+		public function get_heading() {
+			return $this->format_string( $this->get_option( 'heading' ) ?: $this->get_default_heading() );
+		}
+
+		public function get_additional_content() {
+			return $this->format_string( $this->get_option( 'additional_content' ) );
+		}
+
+		/** Igual ao WC: o filtro pode trocar ou esvaziar o destinatário. */
+		public function get_recipient() {
+			return (string) apply_filters( 'woocommerce_email_recipient_' . $this->id, $this->recipient, $this->object, $this );
+		}
+
+		public function get_content() {
+			return $this->get_content_html();
+		}
+
+		public function get_content_html() {
+			return '';
+		}
+
+		public function get_content_plain() {
+			return '';
+		}
+
+		public function get_headers() {
+			return '';
+		}
+
+		public function get_attachments() {
+			return array();
+		}
+
+		public function setup_locale() {}
+
+		public function restore_locale() {}
+
+		public function send( $to, $subject, $message, $headers, $attachments ) {
+			self::$sent[] = array(
+				'id'      => $this->id,
+				'to'      => $to,
+				'subject' => $subject,
+				'content' => $message,
+			);
+
+			return true;
+		}
+	}
+}
+
 final class WooCommerceFakes {
 
 	public static function reset(): void {
@@ -261,5 +470,7 @@ final class WooCommerceFakes {
 		WC_Shipping_Zones::$zones        = array();
 		WC_Shipping_Zones::$matching_zone = null;
 		WC_Shipping_Method::$seed_settings = array();
+		WC_Email::$seed_settings           = array();
+		WC_Email::$sent                    = array();
 	}
 }
