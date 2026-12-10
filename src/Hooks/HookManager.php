@@ -14,6 +14,7 @@ use MelhorEnvio\Http\Controllers\Order\OrderInvoiceKeyMetaBoxController;
 use MelhorEnvio\Http\Controllers\Order\OrderNoteInvoiceKeyController;
 use MelhorEnvio\Http\Controllers\Order\InvoiceProviderKeyController;
 use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Admin\AppOriginMismatchController;
@@ -105,6 +106,9 @@ final class HookManager {
 
 		$orderBulkImportNotice = $this->container->get( OrderBulkImportNoticeController::class );
 		$orderBulkImportNotice->register();
+
+		$shipmentEmail = $this->container->get( ShipmentEmailController::class );
+		$shipmentEmail->register();
 
 		$shipmentMetaEvent = $this->container->get( ShipmentMetaEventController::class );
 		$shipmentMetaEvent->register();
