@@ -128,6 +128,10 @@ final class ShipmentOrderDataTest extends TestCase {
 			'domínio parecido não é confiável'  => array( 'https://melhorrastreio.com.br.evil.test/x', 'AA1BR', 'https://melhorrastreio.com.br/rastreio/AA1BR' ),
 			'vazia com código'                  => array( '', 'AA 1/BR', 'https://melhorrastreio.com.br/rastreio/AA%201%2FBR' ),
 			'sem código e sem link'             => array( '', '', '' ),
+			'http do Melhor Rastreio'           => array( 'http://melhorrastreio.com.br/rastreio/AA1BR', 'AA1BR', 'http://melhorrastreio.com.br/rastreio/AA1BR' ),
+			'javascript com host confiável'     => array( 'javascript://melhorrastreio.com.br/%0aalert(1)', 'AA1BR', 'https://melhorrastreio.com.br/rastreio/AA1BR' ),
+			'esquema desconhecido'              => array( 'ftp://melhorrastreio.com.br/x', 'AA1BR', 'https://melhorrastreio.com.br/rastreio/AA1BR' ),
+			'sem esquema'                       => array( '//melhorrastreio.com.br/rastreio/AA1BR', 'AA1BR', 'https://melhorrastreio.com.br/rastreio/AA1BR' ),
 		);
 	}
 }

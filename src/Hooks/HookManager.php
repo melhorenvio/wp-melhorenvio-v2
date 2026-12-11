@@ -19,6 +19,7 @@ use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Admin\AppOriginMismatchController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Checkout\CheckoutFieldsController;
+use MelhorEnvio\Http\Controllers\Frontend\OrderTrackingController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Order\OrderMetaBackfillController;
@@ -84,6 +85,9 @@ final class HookManager {
 
 		$productShippingCalculator = $this->container->get( ProductShippingCalculatorController::class );
 		$productShippingCalculator->register();
+
+		$orderTracking = $this->container->get( OrderTrackingController::class );
+		$orderTracking->register();
 
 		$checkoutFieldsManager = $this->container->get( CheckoutFieldsController::class );
 		$checkoutFieldsManager->register();

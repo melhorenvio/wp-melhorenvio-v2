@@ -18,6 +18,7 @@ use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
+use MelhorEnvio\Http\Controllers\Frontend\OrderTrackingController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Hooks\HookManager;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
@@ -30,6 +31,7 @@ use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
 use MelhorEnvio\Http\Controllers\Settings\MigrateModeController;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
+use MelhorEnvio\Services\Shipment\OrderTrackingViewData;
 use MelhorEnvio\Services\Shipment\ShipmentEventRegistry;
 use MelhorEnvio\Services\Shipment\ShipmentEventService;
 use MelhorEnvio\Services\Shipment\ShipmentOrderData;
@@ -163,6 +165,19 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			static fn( Container $container ) => new JoinotifyShipmentController(
 				$container->get( ShipmentEventRegistry::class ),
 				$container->get( ShipmentOrderData::class )
+			)
+		);
+		$this->container->singleton(
+			OrderTrackingViewData::class,
+			static fn( Container $container ) => new OrderTrackingViewData(
+				$container->get( ShipmentEventRegistry::class ),
+				$container->get( ShipmentOrderData::class )
+			)
+		);
+		$this->container->singleton(
+			OrderTrackingController::class,
+			static fn( Container $container ) => new OrderTrackingController(
+				$container->get( OrderTrackingViewData::class )
 			)
 		);
 		$this->container->singleton(

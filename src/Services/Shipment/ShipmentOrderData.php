@@ -28,14 +28,16 @@ final class ShipmentOrderData {
 
 	/**
 	 * Link do Melhor Rastreio. Pedidos atualizados antes da correção do backend podem ter na meta a
-	 * URL de impressão da etiqueta: qualquer link fora do Melhor Rastreio é trocado pelo montado a
-	 * partir do código.
+	 * URL de impressão da etiqueta: qualquer link que não seja http(s) do Melhor Rastreio é trocado
+	 * pelo montado a partir do código.
 	 */
 	public function getTrackingUrl( \WC_Order $order ): string {
-		$url  = trim( (string) $order->get_meta( self::TRACKING_URL_META, true ) );
-		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$url    = trim( (string) $order->get_meta( self::TRACKING_URL_META, true ) );
+		$scheme = strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) );
+		$host   = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$isHttp = in_array( $scheme, array( 'https', 'http' ), true );
 
-		if ( $host === self::TRACKER_HOST || substr( $host, -strlen( '.' . self::TRACKER_HOST ) ) === '.' . self::TRACKER_HOST ) {
+		if ( $isHttp && ( $host === self::TRACKER_HOST || substr( $host, -strlen( '.' . self::TRACKER_HOST ) ) === '.' . self::TRACKER_HOST ) ) {
 			return $url;
 		}
 
