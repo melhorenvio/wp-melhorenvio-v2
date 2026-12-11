@@ -15,6 +15,8 @@ use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Admin\AppOriginMismatchController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Checkout\CheckoutFieldsController;
+use MelhorEnvio\Http\Controllers\Checkout\CheckoutPostcodeAutofillController;
+use MelhorEnvio\Http\Controllers\Checkout\PostcodeLookupController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Order\OrderMetaBackfillController;
@@ -71,6 +73,12 @@ final class HookManager {
 
 		$checkoutFieldsManager = $this->container->get( CheckoutFieldsController::class );
 		$checkoutFieldsManager->register();
+
+		$postcodeLookupEndpoint = $this->container->get( PostcodeLookupController::class );
+		$postcodeLookupEndpoint->register();
+
+		$checkoutPostcodeAutofill = $this->container->get( CheckoutPostcodeAutofillController::class );
+		$checkoutPostcodeAutofill->register();
 
 		$orderMetaBackfill = $this->container->get( OrderMetaBackfillController::class );
 		$orderMetaBackfill->register();

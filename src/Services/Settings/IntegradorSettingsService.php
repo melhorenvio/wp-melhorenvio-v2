@@ -25,6 +25,7 @@ final class IntegradorSettingsService {
 		'document_type'        => self::DOCUMENT_TYPE_BOTH,
 		'require_number'       => true,
 		'require_neighborhood' => true,
+		'postcode_autofill'    => true,
 	];
 
 	public function getSettings(): array {
@@ -52,7 +53,8 @@ final class IntegradorSettingsService {
 	/**
 	 * Lojas que salvaram a tela do MI antes do contrato de checkout (ou só com {calculator})
 	 * não têm 'checkout' na option: completa com os padrões (both/true/true), que são o
-	 * comportamento de antes das configurações existirem.
+	 * comportamento de antes das configurações existirem. O preenchimento pelo CEP também
+	 * nasce ligado.
 	 */
 	public function getCheckoutSettings(): array {
 		$settings = $this->getSettings();
@@ -66,8 +68,22 @@ final class IntegradorSettingsService {
 
 		$checkout['require_number']       = (bool) $checkout['require_number'];
 		$checkout['require_neighborhood'] = (bool) $checkout['require_neighborhood'];
+		$checkout['postcode_autofill']    = $this->toBool( $checkout['postcode_autofill'] ) ?? self::CHECKOUT_DEFAULTS['postcode_autofill'];
 
 		return $checkout;
+	}
+
+	public function isPostcodeAutofillEnabled(): bool {
+		return $this->getCheckoutSettings()['postcode_autofill'];
+	}
+
+	/**
+	 * "false", "0" e 0 viram false; null e valores irreconhecíveis viram null.
+	 *
+	 * @param mixed $value
+	 */
+	private function toBool( $value ): ?bool {
+		return $value === null ? null : filter_var( $value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE );
 	}
 
 	private function getLegacySettings(): array {

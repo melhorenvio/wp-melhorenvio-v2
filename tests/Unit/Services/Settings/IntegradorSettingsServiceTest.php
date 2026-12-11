@@ -16,6 +16,7 @@ final class IntegradorSettingsServiceTest extends TestCase {
 		'document_type'        => 'both',
 		'require_number'       => true,
 		'require_neighborhood' => true,
+		'postcode_autofill'    => true,
 	);
 
 	private IntegradorSettingsService $service;
@@ -222,6 +223,7 @@ final class IntegradorSettingsServiceTest extends TestCase {
 			'document_type'        => 'cnpj_only',
 			'require_number'       => false,
 			'require_neighborhood' => false,
+			'postcode_autofill'    => false,
 		);
 		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => $checkout ) ) );
 
@@ -262,6 +264,7 @@ final class IntegradorSettingsServiceTest extends TestCase {
 				'document_type'        => 'both',
 				'require_number'       => false,
 				'require_neighborhood' => true,
+				'postcode_autofill'    => true,
 			),
 			$this->service->getCheckoutSettings()
 		);
@@ -295,6 +298,61 @@ final class IntegradorSettingsServiceTest extends TestCase {
 
 		self::assertFalse( $checkout['require_number'] );
 		self::assertTrue( $checkout['require_neighborhood'] );
+	}
+
+	/**
+	 * @dataProvider postcodeAutofillValues
+	 *
+	 * @param mixed $stored
+	 */
+	public function test_get_checkout_settings_converts_postcode_autofill_strictly( $stored, bool $expected ): void {
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'postcode_autofill' => $stored ) ) ) );
+
+		self::assertSame( $expected, $this->service->getCheckoutSettings()['postcode_autofill'] );
+		self::assertSame( $expected, $this->service->isPostcodeAutofillEnabled() );
+	}
+
+	public function postcodeAutofillValues(): array {
+		return array(
+			'false'               => array( false, false ),
+			'string false'        => array( 'false', false ),
+			'string zero'         => array( '0', false ),
+			'int zero'            => array( 0, false ),
+			'true'                => array( true, true ),
+			'string one'          => array( '1', true ),
+			'unknown string'      => array( 'talvez', true ),
+			'null keeps default'  => array( null, true ),
+			'array keeps default' => array( array( 'x' ), true ),
+		);
+	}
+
+	/**
+	 * @dataProvider optionsWithoutPostcodeAutofill
+	 *
+	 * @param array<string, mixed> $options
+	 */
+	public function test_postcode_autofill_is_enabled_when_key_is_missing( array $options ): void {
+		$this->givenOptions( $options );
+
+		self::assertTrue( $this->service->isPostcodeAutofillEnabled() );
+	}
+
+	public function optionsWithoutPostcodeAutofill(): array {
+		return array(
+			'legacy mode'          => array( array( 'melhor_envio_option_where_show_calculator' => 'woocommerce_after_add_to_cart_form' ) ),
+			'store never saved'    => array( array() ),
+			'saved before the key' => array(
+				array(
+					self::OPTION_KEY => array(
+						'checkout' => array(
+							'document_type'        => 'cpf_only',
+							'require_number'       => false,
+							'require_neighborhood' => false,
+						),
+					),
+				),
+			),
+		);
 	}
 
 	/**

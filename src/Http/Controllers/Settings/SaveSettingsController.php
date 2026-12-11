@@ -141,6 +141,13 @@ final class SaveSettingsController extends RestEndpointContract {
 			$checkout_settings['require_neighborhood'] = (bool) $checkout['require_neighborhood'];
 		}
 
+		if ( isset( $checkout['postcode_autofill'] ) ) {
+			$postcode_autofill = filter_var( $checkout['postcode_autofill'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE );
+			if ( $postcode_autofill !== null ) {
+				$checkout_settings['postcode_autofill'] = $postcode_autofill;
+			}
+		}
+
 		return $checkout_settings;
 	}
 }

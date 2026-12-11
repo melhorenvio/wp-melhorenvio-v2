@@ -13,6 +13,8 @@ use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
+use MelhorEnvio\Http\Controllers\Checkout\CheckoutPostcodeAutofillController;
+use MelhorEnvio\Http\Controllers\Checkout\PostcodeLookupController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
@@ -68,6 +70,8 @@ final class CoreServiceProviderTest extends TestCase {
 			ProductShippingCalculatorController::class,
 			MelhorEnvioApiClientService::class,
 			PostalCodeLocationClientService::class,
+			PostcodeLookupController::class,
+			CheckoutPostcodeAutofillController::class,
 			ShippingZoneService::class,
 			QuotationTokenController::class,
 			DisconnectController::class,

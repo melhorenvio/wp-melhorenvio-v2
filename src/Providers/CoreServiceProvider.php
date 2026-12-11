@@ -15,6 +15,8 @@ use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Admin\AppOriginMismatchController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
+use MelhorEnvio\Http\Controllers\Checkout\CheckoutPostcodeAutofillController;
+use MelhorEnvio\Http\Controllers\Checkout\PostcodeLookupController;
 use MelhorEnvio\Hooks\HookManager;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
 use MelhorEnvio\Services\Quotation\PostalCodeLocationClientService;
@@ -65,6 +67,8 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 		$this->container->singleton( ProductShippingCalculatorController::class, ProductShippingCalculatorController::class );
 		$this->container->singleton( MelhorEnvioApiClientService::class, MelhorEnvioApiClientService::class );
 		$this->container->singleton( PostalCodeLocationClientService::class, PostalCodeLocationClientService::class );
+		$this->container->singleton( PostcodeLookupController::class, PostcodeLookupController::class );
+		$this->container->singleton( CheckoutPostcodeAutofillController::class, CheckoutPostcodeAutofillController::class );
 		$this->container->singleton( ShippingZoneService::class, ShippingZoneService::class );
 		$this->container->singleton( MelhorIntegradorWebhookService::class, MelhorIntegradorWebhookService::class );
 		$this->container->singleton(

@@ -98,6 +98,9 @@ Nova versão com painel centralizado e conexão automática da conta Melhor Envi
 
 == Changelog ==
 
+= Próxima versão =
+* Preenche logradouro, bairro, cidade e estado a partir do CEP no checkout (clássico e Blocks), com liga/desliga no Melhor Integrador. Não vale para lojas com outro plugin de campos brasileiros
+
 = 3.0.8 =
 * Corrige o loop de webhooks order.updated em lojas com HPOS: ler um pedido pela API REST não salva mais o pedido, e as marcas de controle do plugin são gravadas sem disparar novas atualizações
 * Modo legado: o rastreio só é salvo no pedido quando muda, sem salvar todos os pedidos ao abrir a listagem
