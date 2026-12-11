@@ -9,6 +9,7 @@ use MelhorEnvio\Http\Controllers\Admin\AdminMenuController;
 use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportNoticeController;
+use MelhorEnvio\Http\Controllers\Order\OrderBuyerFieldsController;
 use MelhorEnvio\Http\Controllers\Order\OrderInvoiceKeyMetaBoxController;
 use MelhorEnvio\Http\Controllers\Order\OrderNoteInvoiceKeyController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
@@ -74,6 +75,9 @@ final class HookManager {
 
 		$orderMetaBackfill = $this->container->get( OrderMetaBackfillController::class );
 		$orderMetaBackfill->register();
+
+		$orderBuyerFields = $this->container->get( OrderBuyerFieldsController::class );
+		$orderBuyerFields->register();
 
 		$orderInvoiceKeyMetaBox = $this->container->get( OrderInvoiceKeyMetaBoxController::class );
 		$orderInvoiceKeyMetaBox->register();

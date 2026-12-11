@@ -75,6 +75,9 @@ Lojas que utilizam a versão anterior (legado) continuam funcionando normalmente
 = Preciso instalar um plugin de campos de checkout? =
 Não. A partir da versão 3.0, os campos necessários para o funcionamento do frete são adicionados automaticamente pelo próprio Melhor Envio. Se você já usa o plugin Calculadora de Frete e Campos Checkout para o Brasil, a compatibilidade continua garantida.
 
+= Uso outro plugin de campos de checkout. O CPF/CNPJ, o número e o bairro chegam ao Melhor Envio? =
+Sim. O plugin encontra o CPF/CNPJ, o número e o bairro do comprador gravados por outros plugins de checkout (clássico ou em blocos), pelo nome do campo ou pelo rótulo (ex.: "CPF", "CPF/CNPJ", "Número", "Bairro"), e também o CPF/CNPJ pedido pelo PagBank Connect (no formulário de pagamento) e pelo Pagar.me (no checkout em blocos). Se o seu plugin grava esses dados num campo com outro nome, um desenvolvedor pode indicá-lo pelo filtro `melhorenvio_buyer_field_candidates`.
+
 = O frete não aparece ou aparece com valor errado. O que verificar? =
 Confira se as medidas e o peso estão cadastrados corretamente na aba de entrega de cada produto, e se as unidades configuradas no WooCommerce (gramas ou quilos, centímetros ou metros) correspondem aos valores informados. Medidas ausentes ou em unidade errada afetam diretamente a cotação.
 
@@ -97,6 +100,11 @@ Acesse nossa [central de ajuda](https://centraldeajuda.melhorenvio.com.br/hc/pt-
 Nova versão com painel centralizado e conexão automática da conta Melhor Envio, sem necessidade de gerar token manualmente. Lojas na versão legado continuam funcionando e podem migrar pelo painel.
 
 == Changelog ==
+
+= Próxima versão =
+* Envia ao Melhor Envio o CPF/CNPJ, o número e o bairro do comprador gravados por qualquer plugin de checkout (clássico ou em blocos), não só pelos plugins brasileiros conhecidos; documentos com dígitos verificadores inválidos são descartados na busca
+* Adiciona o filtro `melhorenvio_buyer_field_candidates` para indicar onde o plugin de checkout grava esses dados
+* Modo legado: usa a mesma busca quando o pedido não tem CPF/CNPJ válido, número ou bairro nas chaves padrão
 
 = 3.0.8 =
 * Corrige o loop de webhooks order.updated em lojas com HPOS: ler um pedido pela API REST não salva mais o pedido, e as marcas de controle do plugin são gravadas sem disparar novas atualizações

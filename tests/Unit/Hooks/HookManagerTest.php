@@ -19,6 +19,7 @@ use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportNoticeController;
+use MelhorEnvio\Http\Controllers\Order\OrderBuyerFieldsController;
 use MelhorEnvio\Http\Controllers\Order\OrderInvoiceKeyMetaBoxController;
 use MelhorEnvio\Http\Controllers\Order\OrderMetaBackfillController;
 use MelhorEnvio\Http\Controllers\Order\OrderNoteInvoiceKeyController;
@@ -51,6 +52,7 @@ final class HookManagerTest extends TestCase {
 		ProductShippingCalculatorController::class,
 		CheckoutFieldsController::class,
 		OrderMetaBackfillController::class,
+		OrderBuyerFieldsController::class,
 		OrderInvoiceKeyMetaBoxController::class,
 		OrderNoteInvoiceKeyController::class,
 		OrderBulkImportController::class,
