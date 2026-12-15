@@ -105,6 +105,7 @@ Nova versão com painel centralizado e conexão automática da conta Melhor Envi
 * Envia ao Melhor Envio o CPF/CNPJ, o número e o bairro do comprador gravados por qualquer plugin de checkout (clássico ou em blocos), não só pelos plugins brasileiros conhecidos; documentos com dígitos verificadores inválidos são descartados na busca
 * Adiciona o filtro `melhorenvio_buyer_field_candidates` para indicar onde o plugin de checkout grava esses dados
 * Modo legado: usa a mesma busca quando o pedido não tem CPF/CNPJ válido, número ou bairro nas chaves padrão
+* Preenche logradouro, bairro, cidade e estado a partir do CEP no checkout (clássico e Blocks), com liga/desliga no Melhor Integrador. Não vale para lojas com outro plugin de campos brasileiros
 
 = 3.1.0 =
 * Renova sozinho o token de cotação com o Melhor Integrador antes de vencer, sem depender de o lojista abrir o painel; mostra aviso no admin quando a renovação é recusada

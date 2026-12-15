@@ -6,6 +6,7 @@ namespace MelhorEnvio\Http\Controllers\Checkout;
 
 use Automattic\WooCommerce\Blocks\Domain\Services\CheckoutFields;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
+use MelhorEnvio\Support\BrazilianCheckoutFieldsPlugins;
 use MelhorEnvio\Support\BrazilianDocument;
 
 final class CheckoutFieldsController {
@@ -15,14 +16,6 @@ final class CheckoutFieldsController {
 	public function __construct( IntegradorSettingsService $settingsService ) {
 		$this->settingsService = $settingsService;
 	}
-
-	/**
-	 * Constants defined by known third-party plugins that customize WooCommerce checkout fields.
-	 */
-	private const KNOWN_CHECKOUT_FIELDS_PLUGIN_CONSTANTS = [
-		'WC_BETTER_SHIPPING_CALCULATOR_FOR_BRAZIL_FILE', // Calculadora de Frete e Campos Checkout para o Brasil (Link Nacional)
-		'CSBMW_PLUGIN_FILE',                              // Brazilian Market on WooCommerce (claudiosanches)
-	];
 
 	/**
 	 * Id do campo nativo de checkout (Blocks). Precisa ser "namespace/nome".
@@ -67,13 +60,7 @@ final class CheckoutFieldsController {
 	}
 
 	private function externalPluginActive(): bool {
-		foreach ( self::KNOWN_CHECKOUT_FIELDS_PLUGIN_CONSTANTS as $constant ) {
-			if ( defined( $constant ) ) {
-				return true;
-			}
-		}
-
-		return false;
+		return BrazilianCheckoutFieldsPlugins::isActive();
 	}
 
 	private function documentType(): string {
