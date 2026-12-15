@@ -6,6 +6,7 @@ namespace MelhorEnvio\Http\Controllers\Checkout;
 
 use Automattic\WooCommerce\Blocks\Domain\Services\CheckoutFields;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
+use MelhorEnvio\Support\BrazilianDocument;
 
 final class CheckoutFieldsController {
 
@@ -200,11 +201,11 @@ final class CheckoutFieldsController {
 		$cpf        = preg_replace( '/\D/', '', sanitize_text_field( wp_unslash( $_POST['billing_cpf'] ?? '' ) ) );
 		$cnpj       = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', sanitize_text_field( wp_unslash( $_POST['billing_cnpj'] ?? '' ) ) ) );
 
-		if ( $personType === '1' && ! $this->isValidCpf( $cpf ) ) {
+		if ( $personType === '1' && ! BrazilianDocument::isValidCpf( $cpf ) ) {
 			wc_add_notice( __( 'CPF inválido.', 'melhor-envio-cotacao' ), 'error' );
 		}
 
-		if ( $personType === '2' && ! $this->isValidCnpj( $cnpj ) ) {
+		if ( $personType === '2' && ! BrazilianDocument::isValidCnpj( $cnpj ) ) {
 			wc_add_notice( __( 'CNPJ inválido.', 'melhor-envio-cotacao' ), 'error' );
 		}
 
@@ -217,50 +218,6 @@ final class CheckoutFieldsController {
 		if ( strlen( $postcode ) !== 8 ) {
 			wc_add_notice( __( 'CEP inválido. Informe 8 dígitos.', 'melhor-envio-cotacao' ), 'error' );
 		}
-	}
-
-	private function isValidCpf( string $cpf ): bool {
-		if ( ! preg_match( '/^\d{11}$/', $cpf ) || preg_match( '/^(\d)\1{10}$/', $cpf ) ) {
-			return false;
-		}
-		for ( $t = 9; $t < 11; $t++ ) {
-			$sum = 0;
-			for ( $i = 0; $i < $t; $i++ ) {
-				$sum += (int) $cpf[ $i ] * ( $t + 1 - $i );
-			}
-			$d = ( ( 10 * $sum ) % 11 ) % 10;
-			if ( (int) $cpf[ $t ] !== $d ) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	// CNPJ alfanumérico (Receita Federal, jul/2026): posições 1-12 = [A-Z0-9], 13-14 = [0-9]
-	// Mapeamento: ord($c) - 48 (ex: '0'→0, 'A'→17, 'B'→18...)
-	private function isValidCnpj( string $cnpj ): bool {
-		if ( strlen( $cnpj ) !== 14 || ! preg_match( '/^[A-Z\d]{12}\d{2}$/', $cnpj ) || preg_match( '/^(.)\1{13}$/', $cnpj ) ) {
-			return false;
-		}
-
-		$val = static function ( string $c ): int {
-			return ord( $c ) - 48;
-		};
-
-		$weights1 = [ 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2 ];
-		$weights2 = [ 6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2 ];
-
-		$check = static function ( string $cnpj, array $weights, int $len ) use ( $val ): int {
-			$sum = 0;
-			for ( $i = 0; $i < $len; $i++ ) {
-				$sum += $val( $cnpj[ $i ] ) * $weights[ $i ];
-			}
-			$r = $sum % 11;
-			return $r < 2 ? 0 : 11 - $r;
-		};
-
-		return (int) $cnpj[12] === $check( $cnpj, $weights1, 12 )
-			&& (int) $cnpj[13] === $check( $cnpj, $weights2, 13 );
 	}
 
 	/**
@@ -371,7 +328,7 @@ final class CheckoutFieldsController {
 				return new \WP_Error( 'melhor_envio_document_required', __( 'Informe um CPF.', 'melhor-envio-cotacao' ) );
 			}
 
-			return $this->isValidCpf( $value )
+			return BrazilianDocument::isValidCpf( $value )
 				? null
 				: new \WP_Error( 'melhor_envio_document_invalid', __( 'CPF inválido.', 'melhor-envio-cotacao' ) );
 		}
@@ -381,7 +338,7 @@ final class CheckoutFieldsController {
 				return new \WP_Error( 'melhor_envio_document_required', __( 'Informe um CNPJ.', 'melhor-envio-cotacao' ) );
 			}
 
-			return $this->isValidCnpj( $value )
+			return BrazilianDocument::isValidCnpj( $value )
 				? null
 				: new \WP_Error( 'melhor_envio_document_invalid', __( 'CNPJ inválido.', 'melhor-envio-cotacao' ) );
 		}
@@ -393,11 +350,11 @@ final class CheckoutFieldsController {
 		$length = strlen( $value );
 
 		if ( $length === 11 ) {
-			$error = $this->isValidCpf( $value )
+			$error = BrazilianDocument::isValidCpf( $value )
 				? null
 				: new \WP_Error( 'melhor_envio_document_invalid', __( 'CPF inválido.', 'melhor-envio-cotacao' ) );
 		} elseif ( $length === 14 ) {
-			$error = $this->isValidCnpj( $value )
+			$error = BrazilianDocument::isValidCnpj( $value )
 				? null
 				: new \WP_Error( 'melhor_envio_document_invalid', __( 'CNPJ inválido.', 'melhor-envio-cotacao' ) );
 		} else {
