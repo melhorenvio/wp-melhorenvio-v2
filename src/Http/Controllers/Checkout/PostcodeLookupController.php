@@ -154,7 +154,7 @@ final class PostcodeLookupController extends RestEndpointContract {
 
 		$window = max( 1, (int) apply_filters( self::RATE_LIMIT_WINDOW_FILTER, self::RATE_LIMIT_WINDOW ) );
 		$ip     = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '' ) );
-		$key    = self::RATE_LIMIT_PREFIX . md5( $this->rateLimitSubject( $ip ) );
+		$key    = self::RATE_LIMIT_PREFIX . hash( 'sha256', $this->rateLimitSubject( $ip ) );
 		$now    = time();
 		$entry  = get_transient( $key );
 
@@ -190,6 +190,6 @@ final class PostcodeLookupController extends RestEndpointContract {
 			return $ip;
 		}
 
-		return bin2hex( substr( $packed, 0, 8 ) ) . '::/64';
+		return bin2hex( substr( $packed, 0, 8 ) ) . '/64';
 	}
 }

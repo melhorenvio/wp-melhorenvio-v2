@@ -276,7 +276,7 @@ final class PostcodeLookupControllerTest extends TestCase {
 	public function test_rate_limit_is_kept_per_ip_hash_for_ten_minutes(): void {
 		$this->controller->checkPermission( $this->request( '01001000' ) );
 
-		$key = 'me_postcode_rl_' . md5( self::CLIENT_IP );
+		$key = 'me_postcode_rl_' . hash( 'sha256', self::CLIENT_IP );
 
 		self::assertSame( array( $key ), array_keys( $this->transients ) );
 		self::assertSame( 1, $this->transients[ $key ]['value']['count'] );
@@ -291,7 +291,7 @@ final class PostcodeLookupControllerTest extends TestCase {
 		$_SERVER['REMOTE_ADDR'] = '2001:0db8:abcd:0012:ffff:ffff:ffff:fffe';
 		$this->controller->checkPermission( $this->request( '01001000' ) );
 
-		$key = 'me_postcode_rl_' . md5( '20010db8abcd0012::/64' );
+		$key = 'me_postcode_rl_' . hash( 'sha256', '20010db8abcd0012/64' );
 		self::assertSame( array( $key ), array_keys( $this->transients ) );
 		self::assertSame( 2, $this->transients[ $key ]['value']['count'] );
 	}
@@ -314,7 +314,7 @@ final class PostcodeLookupControllerTest extends TestCase {
 		$this->controller->checkPermission( $this->request( '01001000' ) );
 
 		self::assertSame(
-			array( 'me_postcode_rl_' . md5( '::ffff:203.0.113.10' ), 'me_postcode_rl_' . md5( '::ffff:203.0.113.11' ) ),
+			array( 'me_postcode_rl_' . hash( 'sha256', '::ffff:203.0.113.10' ), 'me_postcode_rl_' . hash( 'sha256', '::ffff:203.0.113.11' ) ),
 			array_keys( $this->transients )
 		);
 	}
@@ -333,7 +333,7 @@ final class PostcodeLookupControllerTest extends TestCase {
 	}
 
 	public function test_rate_limit_window_restarts_after_expiration(): void {
-		$key                      = 'me_postcode_rl_' . md5( self::CLIENT_IP );
+		$key                      = 'me_postcode_rl_' . hash( 'sha256', self::CLIENT_IP );
 		$this->transients[ $key ] = array(
 			'value' => array(
 				'count' => 30,
@@ -352,7 +352,7 @@ final class PostcodeLookupControllerTest extends TestCase {
 
 		self::assertTrue( $this->controller->checkPermission( $this->request( '01001000' ) ) );
 		self::assertInstanceOf( WP_Error::class, $this->controller->checkPermission( $this->request( '01001000' ) ) );
-		self::assertSame( 60, $this->transients[ 'me_postcode_rl_' . md5( self::CLIENT_IP ) ]['ttl'] );
+		self::assertSame( 60, $this->transients[ 'me_postcode_rl_' . hash( 'sha256', self::CLIENT_IP ) ]['ttl'] );
 	}
 
 	public function test_rate_limit_is_disabled_when_filtered_limit_is_zero(): void {
@@ -578,11 +578,11 @@ final class PostcodeLookupControllerTest extends TestCase {
 		unset( $_SERVER['REMOTE_ADDR'] );
 
 		self::assertTrue( $this->controller->checkPermission( $this->request( '01001000' ) ) );
-		self::assertSame( array( 'me_postcode_rl_' . md5( '' ) ), array_keys( $this->transients ) );
+		self::assertSame( array( 'me_postcode_rl_' . hash( 'sha256', '' ) ), array_keys( $this->transients ) );
 	}
 
 	private function givenRateLimitReached(): void {
-		$this->transients[ 'me_postcode_rl_' . md5( self::CLIENT_IP ) ] = array(
+		$this->transients[ 'me_postcode_rl_' . hash( 'sha256', self::CLIENT_IP ) ] = array(
 			'value' => array(
 				'count' => 30,
 				'reset' => time() + 300,
