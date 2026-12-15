@@ -4,7 +4,7 @@ Tags: frete, woocommerce, correios, envio, logística
 Requires at least: 4.7
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.1.0
+Stable tag: 3.2.0
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -101,11 +101,16 @@ Nova versão com painel centralizado e conexão automática da conta Melhor Envi
 
 == Changelog ==
 
-= Próxima versão =
+= 3.2.0 =
+* O checkout passa a seguir as configurações de campos do painel: quais documentos pedir (CPF, CNPJ ou ambos) e se Número e Bairro são obrigatórios
+* Preenche logradouro, bairro, cidade e estado a partir do CEP no checkout (clássico e Blocks), com liga/desliga no Melhor Integrador. Não vale para lojas com outro plugin de campos brasileiros
 * Envia ao Melhor Envio o CPF/CNPJ, o número e o bairro do comprador gravados por qualquer plugin de checkout (clássico ou em blocos), não só pelos plugins brasileiros conhecidos; documentos com dígitos verificadores inválidos são descartados na busca
 * Adiciona o filtro `melhorenvio_buyer_field_candidates` para indicar onde o plugin de checkout grava esses dados
 * Modo legado: usa a mesma busca quando o pedido não tem CPF/CNPJ válido, número ou bairro nas chaves padrão
-* Preenche logradouro, bairro, cidade e estado a partir do CEP no checkout (clássico e Blocks), com liga/desliga no Melhor Integrador. Não vale para lojas com outro plugin de campos brasileiros
+* Mostra o rastreio do envio (código, transportadora, situação, datas e link do Melhor Rastreio) em Minha conta > Ver pedido e na página Rastrear pedido no modo Melhor Integrador; o template pode ser sobrescrito pelo tema e o filtro `melhor_envio_order_tracking_display` esconde a seção
+* Novos e-mails do WooCommerce ao comprador quando o pedido é enviado, entregue ou tem problema na entrega, com código e link de rastreio (WooCommerce 9.8 ou superior); personalizáveis em WooCommerce > Configurações > E-mails
+* Ao excluir o plugin pelo painel, desfaz a conexão com o Melhor Integrador (token, método de envio e webhooks), como o "Desconectar"
+* Pedido com o mesmo produto em mais de uma linha chega ao Melhor Integrador com um item por linha, com peso, volume e valor segurado corretos
 
 = 3.1.0 =
 * Renova sozinho o token de cotação com o Melhor Integrador antes de vencer, sem depender de o lojista abrir o painel; mostra aviso no admin quando a renovação é recusada
