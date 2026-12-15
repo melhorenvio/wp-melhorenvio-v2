@@ -286,6 +286,113 @@ final class OrderShippingSnapshotBuilderServiceTest extends TestCase {
 		self::assertSame( '', $product['name'] );
 	}
 
+	public function test_repeated_product_lines_keep_their_own_ids(): void {
+		$product = $this->mockProduct( 10 );
+		$order   = $this->mockOrder(
+			array(
+				$this->mockLineItem( 801, 'Camiseta P', $product, 1, 10.0 ),
+				$this->mockLineItem( 802, 'Camiseta M', $product, 2, 20.0 ),
+				$this->mockLineItem( 803, 'Camiseta G', $product, 3, 30.0 ),
+			),
+			array(),
+			array()
+		);
+
+		self::assertSame(
+			array(
+				array( 801, 10, 'Camiseta P', 1 ),
+				array( 802, 10, 'Camiseta M', 2 ),
+				array( 803, 10, 'Camiseta G', 3 ),
+			),
+			$this->productSummaries( $this->service->buildSnapshot( $order ) )
+		);
+	}
+
+	public function test_repeated_variation_lines_keep_their_own_ids(): void {
+		$variation = $this->mockProduct( 55 );
+		$order     = $this->mockOrder(
+			array(
+				$this->mockLineItem( 901, 'Camiseta - Azul', $variation, 1, 30.0, 10, 55 ),
+				$this->mockLineItem( 902, 'Camiseta - Azul', $variation, 4, 120.0, 10, 55 ),
+			),
+			array(),
+			array()
+		);
+
+		self::assertSame(
+			array(
+				array( 901, 55, 'Camiseta - Azul', 1 ),
+				array( 902, 55, 'Camiseta - Azul', 4 ),
+			),
+			$this->productSummaries( $this->service->buildSnapshot( $order ) )
+		);
+	}
+
+	public function test_standalone_product_after_whole_kit_keeps_its_own_line(): void {
+		$component = $this->mockProduct( 11 );
+		$order     = $this->mockOrder(
+			array(
+				$this->mockLineItem( 1, 'Kit', $this->mockProduct( 100, array( '1', '1', '1', '1' ), 'woosb' ), 1, 50.0 ),
+				$this->mockLineItem( 2, 'Meia', $component, 1, 0.0, null, 0, array( '_woosb_parent_id' => '100' ) ),
+				$this->mockLineItem( 3, 'Meia', $component, 2, 20.0 ),
+			),
+			array(),
+			array()
+		);
+
+		self::assertSame(
+			array(
+				array( 1, 100, 'Kit', 1 ),
+				array( 3, 11, 'Meia', 2 ),
+			),
+			$this->productSummaries( $this->service->buildSnapshot( $order ) )
+		);
+	}
+
+	public function test_components_of_repeated_kits_shipped_each_keep_their_own_lines(): void {
+		Functions\when( 'get_post_meta' )->alias(
+			static function ( $id, $key ) {
+				return $id === 100 && $key === 'woosb_shipping_fee' ? 'each' : '';
+			}
+		);
+
+		$kit   = $this->mockProduct( 100, array( '1', '1', '1', '1' ), 'woosb' );
+		$sock  = $this->mockProduct( 11 );
+		$cap   = $this->mockProduct( 12 );
+		$child = array( '_woosb_parent_id' => '100' );
+		$order = $this->mockOrder(
+			array(
+				$this->mockLineItem( 1, 'Kit', $kit, 1, 0.0 ),
+				$this->mockLineItem( 2, 'Meia', $sock, 1, 10.0, null, 0, $child ),
+				$this->mockLineItem( 3, 'Bone', $cap, 1, 20.0, null, 0, $child ),
+				$this->mockLineItem( 4, 'Kit', $kit, 1, 0.0 ),
+				$this->mockLineItem( 5, 'Meia', $sock, 2, 20.0, null, 0, $child ),
+				$this->mockLineItem( 6, 'Bone', $cap, 2, 40.0, null, 0, $child ),
+			),
+			array(),
+			array()
+		);
+
+		self::assertSame(
+			array(
+				array( 2, 11, 'Meia', 1 ),
+				array( 3, 12, 'Bone', 1 ),
+				array( 5, 11, 'Meia', 2 ),
+				array( 6, 12, 'Bone', 2 ),
+			),
+			$this->productSummaries( $this->service->buildSnapshot( $order ) )
+		);
+	}
+
+	private function productSummaries( array $snapshot ): array {
+		return array_map(
+			static function ( array $product ): array {
+				return array( $product['id'], $product['product_id'], $product['name'], $product['quantity'] );
+			},
+			$snapshot['products']
+		);
+	}
+
 	private function serviceMeta(): array {
 		return array(
 			'me_service_id'    => '2',
@@ -347,7 +454,8 @@ final class OrderShippingSnapshotBuilderServiceTest extends TestCase {
 		int $quantity,
 		float $total,
 		?int $productId = null,
-		int $variationId = 0
+		int $variationId = 0,
+		array $meta = array()
 	): \WC_Order_Item_Product {
 		$item = Mockery::mock( 'WC_Order_Item_Product' );
 		$item->allows( 'get_id' )->andReturn( $id );
@@ -357,15 +465,19 @@ final class OrderShippingSnapshotBuilderServiceTest extends TestCase {
 		$item->allows( 'get_variation_id' )->andReturn( $variationId );
 		$item->allows( 'get_quantity' )->andReturn( $quantity );
 		$item->allows( 'get_total' )->andReturn( (string) $total );
-		$item->allows( 'get_meta' )->andReturn( '' );
+		$item->allows( 'get_meta' )->andReturnUsing(
+			static function ( $key ) use ( $meta ) {
+				return $meta[ $key ] ?? '';
+			}
+		);
 
 		return $item;
 	}
 
-	private function mockProduct( int $id, array $dimensions = array( '1', '1', '1', '1' ) ): \WC_Product {
+	private function mockProduct( int $id, array $dimensions = array( '1', '1', '1', '1' ), string $type = 'simple' ): \WC_Product {
 		$product = Mockery::mock( 'WC_Product' );
 		$product->allows( 'get_id' )->andReturn( $id );
-		$product->allows( 'get_type' )->andReturn( 'simple' );
+		$product->allows( 'get_type' )->andReturn( $type );
 		$product->allows( 'get_width' )->andReturn( $dimensions[0] );
 		$product->allows( 'get_height' )->andReturn( $dimensions[1] );
 		$product->allows( 'get_length' )->andReturn( $dimensions[2] );
