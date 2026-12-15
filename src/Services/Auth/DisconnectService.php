@@ -11,7 +11,7 @@ use MelhorEnvio\Services\Webhook\MelhorIntegradorWebhookService;
 
 /**
  * Desfaz localmente a conexão com o Melhor Integrador: secret, quotation token e o estado
- * da sua renovação, método de frete e webhooks do MI. Usado pelo DELETE /disconnect e pelo uninstall.php.
+ * da sua renovação, método de frete, webhooks e a chave REST do MI. Usado pelo DELETE /disconnect e pelo uninstall.php.
  */
 final class DisconnectService {
 
@@ -27,18 +27,22 @@ final class DisconnectService {
 
 	private QuotationTokenRenewalScheduler $tokenRenewalScheduler;
 
+	private ApiKeyService $apiKeyService;
+
 	public function __construct(
 		SecretService $secretManager,
 		ShippingZoneService $shippingZoneSetup,
 		MelhorIntegradorWebhookService $webhookService,
 		QuotationTokenStore $tokenStore,
-		QuotationTokenRenewalScheduler $tokenRenewalScheduler
+		QuotationTokenRenewalScheduler $tokenRenewalScheduler,
+		ApiKeyService $apiKeyService
 	) {
 		$this->secretManager         = $secretManager;
 		$this->shippingZoneSetup     = $shippingZoneSetup;
 		$this->webhookService        = $webhookService;
 		$this->tokenStore            = $tokenStore;
 		$this->tokenRenewalScheduler = $tokenRenewalScheduler;
+		$this->apiKeyService         = $apiKeyService;
 	}
 
 	/**
@@ -47,7 +51,7 @@ final class DisconnectService {
 	 *
 	 * @return string[] Etapas que falharam; vazio quando tudo foi removido.
 	 */
-	public function disconnect(): array {
+	public function disconnect( ?string $truncatedKey = null ): array {
 		$steps = array(
 			'secret'                 => fn() => $this->secretManager->deleteSecret(),
 			'quotation_token'        => fn() => $this->tokenStore->deleteToken(),
@@ -55,6 +59,7 @@ final class DisconnectService {
 			'token_renewal_schedule' => fn() => $this->tokenRenewalScheduler->unschedule(),
 			'shipping_method'        => fn() => $this->shippingZoneSetup->removeMethod(),
 			'webhooks'               => fn() => $this->deleteMelhorIntegradorWebhooks(),
+			'api_key'                => fn() => $this->revokeApiKey( $truncatedKey ),
 		);
 
 		$failed = array();
@@ -74,6 +79,13 @@ final class DisconnectService {
 				$webhook->delete( true );
 			}
 		}
+	}
+
+	private function revokeApiKey( ?string $truncatedKey ): void {
+		$isValid = $truncatedKey !== null && ApiKeyService::isValidTruncatedKey( $truncatedKey );
+
+		$this->apiKeyService->revoke( $isValid ? $truncatedKey : $this->apiKeyService->getTruncatedKey() );
+		$this->apiKeyService->deleteTruncatedKey();
 	}
 
 	private function runStep( string $step, callable $action ): bool {

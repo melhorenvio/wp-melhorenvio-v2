@@ -6,6 +6,7 @@ namespace MelhorEnvio\Tests\Unit\Http\Controllers\Auth;
 
 use Brain\Monkey\Functions;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
+use MelhorEnvio\Services\Auth\ApiKeyService;
 use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
@@ -27,10 +28,13 @@ final class DisconnectControllerTest extends TestCase {
 	private const TOKEN_OPTION  = 'melhor_envio_integrador_quotation_token';
 	private const RENEWAL_HOOK  = 'melhor_envio_integrador_quotation_token_renewal';
 
+	private const TRUNCATED_KEY_OPTION = 'melhor_envio_integrador_truncated_key';
+
 	private DisconnectController $controller;
 
 	protected function setUp(): void {
 		parent::setUp();
+		Functions\when( 'get_option' )->justReturn( false );
 		$secrets          = new SecretService();
 		$tokenStore       = new QuotationTokenStore();
 		$this->controller = new DisconnectController(
@@ -40,7 +44,8 @@ final class DisconnectControllerTest extends TestCase {
 				new ShippingZoneService(),
 				new MelhorIntegradorWebhookService(),
 				$tokenStore,
-				new QuotationTokenRenewalScheduler( $tokenStore, new QuotationTokenRenewalService( $secrets, $tokenStore ), $secrets )
+				new QuotationTokenRenewalScheduler( $tokenStore, new QuotationTokenRenewalService( $secrets, $tokenStore ), $secrets ),
+				new ApiKeyService()
 			)
 		);
 	}
@@ -76,6 +81,7 @@ final class DisconnectControllerTest extends TestCase {
 	public function test_handle_request_clears_credentials_shipping_method_and_webhooks(): void {
 		Functions\expect( 'delete_option' )->once()->with( self::SECRET_OPTION )->andReturn( true );
 		Functions\expect( 'delete_option' )->once()->with( self::TOKEN_OPTION )->andReturn( true );
+		Functions\expect( 'delete_option' )->once()->with( self::TRUNCATED_KEY_OPTION )->andReturn( true );
 		$this->givenTokenRenewalCleanup();
 
 		WC_Shipping_Zone::$records[2] = array(

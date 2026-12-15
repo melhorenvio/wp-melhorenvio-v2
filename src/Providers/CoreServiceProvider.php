@@ -120,7 +120,8 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 				$container->get( ShippingZoneService::class ),
 				$container->get( MelhorIntegradorWebhookService::class ),
 				$container->get( QuotationTokenStore::class ),
-				$container->get( QuotationTokenRenewalScheduler::class )
+				$container->get( QuotationTokenRenewalScheduler::class ),
+				$container->get( ApiKeyService::class )
 			)
 		);
 		$this->container->singleton(

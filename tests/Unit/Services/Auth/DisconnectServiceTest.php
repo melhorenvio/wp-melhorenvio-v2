@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MelhorEnvio\Tests\Unit\Services\Auth;
 
 use Brain\Monkey\Functions;
+use MelhorEnvio\Services\Auth\ApiKeyService;
 use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
@@ -26,10 +27,22 @@ final class DisconnectServiceTest extends TestCase {
 	private const TOKEN_OPTION  = 'melhor_envio_integrador_quotation_token';
 	private const RENEWAL_HOOK  = 'melhor_envio_integrador_quotation_token_renewal';
 
+	private const TRUNCATED_KEY_OPTION = 'melhor_envio_integrador_truncated_key';
+
+	private const API_KEYS_TABLE = 'wp_woocommerce_api_keys';
+
+	/** @var mixed */
+	private $originalWpdb;
+
+	/** @var string[] */
+	private array $deletedOptions = array();
+
 	private DisconnectService $service;
 
 	protected function setUp(): void {
 		parent::setUp();
+		$this->originalWpdb = $GLOBALS['wpdb'] ?? null;
+		Functions\when( 'get_option' )->justReturn( false );
 		$secrets       = new SecretService();
 		$tokenStore    = new QuotationTokenStore();
 		$this->service = new DisconnectService(
@@ -37,14 +50,21 @@ final class DisconnectServiceTest extends TestCase {
 			new ShippingZoneService(),
 			new MelhorIntegradorWebhookService(),
 			$tokenStore,
-			new QuotationTokenRenewalScheduler( $tokenStore, new QuotationTokenRenewalService( $secrets, $tokenStore ), $secrets )
+			new QuotationTokenRenewalScheduler( $tokenStore, new QuotationTokenRenewalService( $secrets, $tokenStore ), $secrets ),
+			new ApiKeyService()
 		);
+	}
+
+	protected function tearDown(): void {
+		$GLOBALS['wpdb'] = $this->originalWpdb;
+		parent::tearDown();
 	}
 
 	public function test_disconnect_clears_credentials_token_renewal_shipping_method_and_only_mi_webhooks(): void {
 		Functions\expect( 'delete_option' )->once()->with( self::SECRET_OPTION )->andReturn( true );
 		Functions\expect( 'delete_option' )->once()->with( self::TOKEN_OPTION )->andReturn( true );
 		$this->expectTokenRenewalCleanup();
+		Functions\expect( 'delete_option' )->once()->with( self::TRUNCATED_KEY_OPTION )->andReturn( true );
 		$this->givenBrazilZoneWithMelhorEnvioMethod( 6 );
 		$this->givenWebhooks(
 			array(
@@ -83,6 +103,7 @@ final class DisconnectServiceTest extends TestCase {
 		Functions\expect( 'delete_option' )->once()->with( self::SECRET_OPTION )->andReturn( true );
 		Functions\expect( 'delete_option' )->once()->with( self::TOKEN_OPTION )->andReturn( true );
 		$this->expectTokenRenewalCleanup();
+		Functions\expect( 'delete_option' )->once()->with( self::TRUNCATED_KEY_OPTION )->andReturn( true );
 		$this->expectWarningLogged( 'webhooks' );
 		$this->givenBrazilZoneWithMelhorEnvioMethod( 6 );
 		$store = Mockery::mock();
@@ -98,6 +119,7 @@ final class DisconnectServiceTest extends TestCase {
 		Functions\expect( 'delete_option' )->once()->with( self::SECRET_OPTION )->andReturn( true );
 		Functions\expect( 'delete_option' )->once()->with( self::TOKEN_OPTION )->andReturn( true );
 		$this->expectTokenRenewalCleanup();
+		Functions\expect( 'delete_option' )->once()->with( self::TRUNCATED_KEY_OPTION )->andReturn( true );
 		Functions\when( 'wc_get_logger' )->alias(
 			static function () {
 				throw new RuntimeException( 'logger down' );
@@ -125,6 +147,88 @@ final class DisconnectServiceTest extends TestCase {
 		self::assertSame( array( 'token_renewal_schedule' ), $this->service->disconnect() );
 		self::assertSame( array( 6 ), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
 		self::assertSame( array( 11 ), WC_Webhook::$deleted );
+	}
+
+	public function test_disconnect_revokes_the_api_key_sent_by_the_melhor_integrador_and_forgets_the_stored_one(): void {
+		$this->stubCleanupExceptApiKey();
+		Functions\when( 'get_option' )->alias(
+			static fn( string $option, $default = false ) => $option === self::TRUNCATED_KEY_OPTION ? 'ffffff0' : $default
+		);
+		$wpdb = $this->fakeApiKeysTable( array( '1a2b3c4' => array( '42' ) ) );
+		$wpdb->expects( 'delete' )->with( self::API_KEYS_TABLE, array( 'key_id' => 42 ), array( '%d' ) )->andReturn( 1 );
+
+		self::assertSame( array(), $this->service->disconnect( '1a2b3c4' ) );
+		self::assertContains( self::TRUNCATED_KEY_OPTION, $this->deletedOptions );
+	}
+
+	/**
+	 * @dataProvider unusableRequestTruncatedKeys
+	 */
+	public function test_disconnect_falls_back_to_the_stored_truncated_key( ?string $requestTruncatedKey ): void {
+		$this->stubCleanupExceptApiKey();
+		Functions\when( 'get_option' )->alias(
+			static fn( string $option, $default = false ) => $option === self::TRUNCATED_KEY_OPTION ? '1a2b3c4' : $default
+		);
+		$wpdb = $this->fakeApiKeysTable( array( '1a2b3c4' => array( '42' ) ) );
+		$wpdb->expects( 'delete' )->with( self::API_KEYS_TABLE, array( 'key_id' => 42 ), array( '%d' ) )->andReturn( 1 );
+
+		self::assertSame( array(), $this->service->disconnect( $requestTruncatedKey ) );
+		self::assertContains( self::TRUNCATED_KEY_OPTION, $this->deletedOptions );
+	}
+
+	public function unusableRequestTruncatedKeys(): array {
+		return array(
+			'not sent' => array( null ),
+			'invalid'  => array( 'not-a-key' ),
+		);
+	}
+
+	public function test_disconnect_without_any_truncated_key_revokes_nothing_and_still_succeeds(): void {
+		$this->stubCleanupExceptApiKey();
+		$wpdb = $this->fakeApiKeysTable( array() );
+		$wpdb->expects( 'get_col' )->never();
+		$wpdb->expects( 'delete' )->never();
+
+		self::assertSame( array(), $this->service->disconnect() );
+		self::assertContains( self::TRUNCATED_KEY_OPTION, $this->deletedOptions );
+	}
+
+	public function test_failure_revoking_the_api_key_keeps_the_stored_truncated_key_and_reports_the_step(): void {
+		$this->stubCleanupExceptApiKey();
+		$this->expectWarningLogged( 'api_key' );
+		$wpdb = $this->fakeApiKeysTable( array( '1a2b3c4' => array( '42' ) ) );
+		$wpdb->allows( 'delete' )->andReturn( false );
+
+		self::assertSame( array( 'api_key' ), $this->service->disconnect( '1a2b3c4' ) );
+		self::assertNotContains( self::TRUNCATED_KEY_OPTION, $this->deletedOptions );
+	}
+
+	private function stubCleanupExceptApiKey(): void {
+		Functions\when( 'delete_option' )->alias(
+			function ( string $option ): bool {
+				$this->deletedOptions[] = $option;
+
+				return true;
+			}
+		);
+		$this->stubTokenRenewalCleanup();
+		$this->givenWebhooks( array() );
+	}
+
+	/**
+	 * @param array<string, string[]> $keyIdsByTruncatedKey
+	 * @return Mockery\MockInterface
+	 */
+	private function fakeApiKeysTable( array $keyIdsByTruncatedKey ) {
+		$wpdb         = Mockery::mock();
+		$wpdb->prefix = 'wp_';
+		$wpdb->allows( 'prepare' )->andReturnUsing( static fn( string $query, string $value ): string => $value );
+		$wpdb->allows( 'get_col' )->andReturnUsing(
+			static fn( string $truncatedKey ): array => $keyIdsByTruncatedKey[ $truncatedKey ] ?? array()
+		);
+		$GLOBALS['wpdb'] = $wpdb;
+
+		return $wpdb;
 	}
 
 	private function expectTokenRenewalCleanup(): void {

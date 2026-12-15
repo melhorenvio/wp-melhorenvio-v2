@@ -3,8 +3,9 @@
  * Roda quando o plugin é excluído pelo painel do WordPress (não na desativação).
  *
  * Faz a mesma limpeza local do DELETE /disconnect (secret, quotation token e o estado e o
- * cron da sua renovação, método de frete e webhooks do MI) para o MI parar de receber
- * pedidos da loja. Roda em qualquer
+ * cron da sua renovação, método de frete, webhooks e a chave REST do MI) para o MI parar de
+ * receber pedidos da loja e perder o acesso a ela. A chave só é revogada quando o
+ * truncated_key dela foi guardado ao receber o secret. Roda em qualquer
  * modo, porque uma loja que voltou para o legado pode ter os webhooks do MI ativos.
  * Só limpa o site atual: em multisite, os outros sites da rede não são tocados.
  *
@@ -36,7 +37,8 @@ try {
 			$melhorEnvioTokenStore,
 			new \MelhorEnvio\Services\Quotation\QuotationTokenRenewalService( $melhorEnvioSecrets, $melhorEnvioTokenStore ),
 			$melhorEnvioSecrets
-		)
+		),
+		new \MelhorEnvio\Services\Auth\ApiKeyService()
 	) )->disconnect();
 } catch ( \Throwable $e ) {
 	// A exclusão do plugin segue mesmo se a limpeza falhar.
