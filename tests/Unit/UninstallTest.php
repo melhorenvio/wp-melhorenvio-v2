@@ -21,17 +21,34 @@ final class UninstallTest extends TestCase {
 
 	private const UNINSTALL_FILE = __DIR__ . '/../../uninstall.php';
 
+	private const TRUNCATED_KEY_OPTION = 'melhor_envio_integrador_truncated_key';
+
+	/** @var mixed */
+	private $originalWpdb;
+
+	/** @var string[] */
+	private array $deletedOptions = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 			define( 'WP_UNINSTALL_PLUGIN', 'melhor-envio-cotacao/melhor-envio-beta.php' );
 		}
+
+		$this->originalWpdb = $GLOBALS['wpdb'] ?? null;
+		Functions\when( 'get_option' )->justReturn( false );
+	}
+
+	protected function tearDown(): void {
+		$GLOBALS['wpdb'] = $this->originalWpdb;
+		parent::tearDown();
 	}
 
 	public function test_uninstall_disconnects_from_melhor_integrador(): void {
 		Functions\expect( 'delete_option' )->once()->with( 'melhor_envio_integrador_secret' )->andReturn( true );
 		Functions\expect( 'delete_option' )->once()->with( 'melhor_envio_integrador_quotation_token' )->andReturn( true );
+		Functions\expect( 'delete_option' )->once()->with( self::TRUNCATED_KEY_OPTION )->andReturn( true );
 		$this->expectTokenRenewalCleanup();
 		WC_Shipping_Zone::$records[2] = array(
 			'locations' => array( (object) array( 'type' => 'country', 'code' => 'BR' ) ),
@@ -65,6 +82,56 @@ final class UninstallTest extends TestCase {
 		require self::UNINSTALL_FILE;
 
 		self::assertSame( array(), WC_Webhook::$deleted );
+	}
+
+	public function test_uninstall_revokes_the_api_key_of_the_stored_truncated_key(): void {
+		$this->givenCleanupSucceeds();
+		Functions\when( 'get_option' )->alias(
+			static fn( string $option, $default = false ) => $option === self::TRUNCATED_KEY_OPTION ? '1a2b3c4' : $default
+		);
+		$wpdb = $this->fakeApiKeysTable();
+		$wpdb->expects( 'get_col' )->with( '1a2b3c4' )->andReturn( array( '42' ) );
+		$wpdb->expects( 'delete' )->with( 'wp_woocommerce_api_keys', array( 'key_id' => 42 ), array( '%d' ) )->andReturn( 1 );
+
+		require self::UNINSTALL_FILE;
+
+		self::assertContains( self::TRUNCATED_KEY_OPTION, $this->deletedOptions );
+	}
+
+	public function test_uninstall_revokes_nothing_without_a_stored_truncated_key(): void {
+		$this->givenCleanupSucceeds();
+		$wpdb = $this->fakeApiKeysTable();
+		$wpdb->expects( 'get_col' )->never();
+		$wpdb->expects( 'delete' )->never();
+
+		require self::UNINSTALL_FILE;
+
+		self::assertContains( self::TRUNCATED_KEY_OPTION, $this->deletedOptions );
+	}
+
+	private function givenCleanupSucceeds(): void {
+		Functions\when( 'delete_option' )->alias(
+			function ( string $option ): bool {
+				$this->deletedOptions[] = $option;
+
+				return true;
+			}
+		);
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
+		$this->givenWebhooks( array() );
+	}
+
+	/**
+	 * @return Mockery\MockInterface
+	 */
+	private function fakeApiKeysTable() {
+		$wpdb         = Mockery::mock();
+		$wpdb->prefix = 'wp_';
+		$wpdb->allows( 'prepare' )->andReturnUsing( static fn( string $query, string $value ): string => $value );
+		$GLOBALS['wpdb'] = $wpdb;
+
+		return $wpdb;
 	}
 
 	private function expectTokenRenewalCleanup(): void {
