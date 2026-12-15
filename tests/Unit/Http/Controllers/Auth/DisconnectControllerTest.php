@@ -32,9 +32,13 @@ final class DisconnectControllerTest extends TestCase {
 
 	private DisconnectController $controller;
 
+	/** @var mixed */
+	private $originalWpdb;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Functions\when( 'get_option' )->justReturn( false );
+		$this->originalWpdb = $GLOBALS['wpdb'] ?? null;
 		$secrets          = new SecretService();
 		$tokenStore       = new QuotationTokenStore();
 		$this->controller = new DisconnectController(
@@ -50,6 +54,11 @@ final class DisconnectControllerTest extends TestCase {
 		);
 	}
 
+	protected function tearDown(): void {
+		$GLOBALS['wpdb'] = $this->originalWpdb;
+		parent::tearDown();
+	}
+
 	public function test_register_hooks_route_registration_into_rest_api_init(): void {
 		$this->controller->register();
 
@@ -62,6 +71,16 @@ final class DisconnectControllerTest extends TestCase {
 		self::assertSame( 'DELETE', $args['methods'] );
 		self::assertSame( array( $this->controller, 'handleRequest' ), $args['callback'] );
 		self::assertSame( array( $this->controller, 'checkSecretPermission' ), $args['permission_callback'] );
+		self::assertSame(
+			array(
+				'truncated_key' => array(
+					'required'          => false,
+					'type'              => 'string',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
+			),
+			$args['args']
+		);
 	}
 
 	public function test_permission_callback_accepts_matching_secret(): void {
@@ -101,7 +120,7 @@ final class DisconnectControllerTest extends TestCase {
 			)
 		);
 
-		$response = $this->controller->handleRequest();
+		$response = $this->controller->handleRequest( $this->disconnectRequest() );
 
 		self::assertSame( 200, $response->get_status() );
 		self::assertSame( array( 'message' => 'Disconnected successfully.' ), $response->get_data() );
@@ -123,7 +142,7 @@ final class DisconnectControllerTest extends TestCase {
 		);
 		WC_Shipping_Zones::$zones         = array( array( 'id' => 2 ) );
 
-		$response = $this->controller->handleRequest();
+		$response = $this->controller->handleRequest( $this->disconnectRequest() );
 
 		self::assertSame( 500, $response->get_status() );
 		self::assertSame(
@@ -147,7 +166,7 @@ final class DisconnectControllerTest extends TestCase {
 			)
 		);
 
-		$response = $this->controller->handleRequest();
+		$response = $this->controller->handleRequest( $this->disconnectRequest() );
 
 		self::assertSame( 200, $response->get_status() );
 		self::assertSame( array(), WC_Webhook::$deleted );
@@ -159,7 +178,7 @@ final class DisconnectControllerTest extends TestCase {
 		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
 		$this->givenWebhooks( array() );
 
-		$response = $this->controller->handleRequest();
+		$response = $this->controller->handleRequest( $this->disconnectRequest() );
 
 		self::assertSame( 200, $response->get_status() );
 		self::assertSame( array(), WC_Webhook::$deleted );
@@ -177,9 +196,50 @@ final class DisconnectControllerTest extends TestCase {
 		WC_Shipping_Zones::$zones     = array( array( 'id' => 8 ) );
 		$this->givenWebhooks( array() );
 
-		$this->controller->handleRequest();
+		$this->controller->handleRequest( $this->disconnectRequest() );
 
 		self::assertSame( array( 30 ), WC_Shipping_Zone::$instances[0]->deleted_method_instance_ids );
+	}
+
+	public function test_handle_request_revokes_the_api_key_of_the_truncated_key_sent_by_the_melhor_integrador(): void {
+		$this->givenCleanupSucceeds();
+		$wpdb = $this->fakeApiKeysTable();
+		$wpdb->expects( 'get_col' )->with( '1a2b3c4' )->andReturn( array( '42' ) );
+		$wpdb->expects( 'delete' )->with( 'wp_woocommerce_api_keys', array( 'key_id' => 42 ), array( '%d' ) )->andReturn( 1 );
+
+		$response = $this->controller->handleRequest( $this->disconnectRequest( '1a2b3c4' ) );
+
+		self::assertSame( 200, $response->get_status() );
+	}
+
+	public function test_handle_request_ignores_a_truncated_key_that_is_not_a_string(): void {
+		$this->givenCleanupSucceeds();
+		$wpdb = $this->fakeApiKeysTable();
+		$wpdb->expects( 'get_col' )->never();
+		$wpdb->expects( 'delete' )->never();
+
+		$response = $this->controller->handleRequest( $this->disconnectRequest( array( '1a2b3c4' ) ) );
+
+		self::assertSame( 200, $response->get_status() );
+	}
+
+	private function givenCleanupSucceeds(): void {
+		Functions\when( 'delete_option' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
+		$this->givenWebhooks( array() );
+	}
+
+	/**
+	 * @return Mockery\MockInterface
+	 */
+	private function fakeApiKeysTable() {
+		$wpdb         = Mockery::mock();
+		$wpdb->prefix = 'wp_';
+		$wpdb->allows( 'prepare' )->andReturnUsing( static fn( string $query, string $value ): string => $value );
+		$GLOBALS['wpdb'] = $wpdb;
+
+		return $wpdb;
 	}
 
 	private function givenTokenRenewalCleanup(): void {
@@ -226,6 +286,19 @@ final class DisconnectControllerTest extends TestCase {
 		$this->controller->registerRoute();
 
 		return $captured;
+	}
+
+	/**
+	 * @param mixed $truncatedKey
+	 */
+	private function disconnectRequest( $truncatedKey = null ): WP_REST_Request {
+		$request = new WP_REST_Request( 'DELETE', '/disconnect' );
+
+		if ( $truncatedKey !== null ) {
+			$request->set_param( 'truncated_key', $truncatedKey );
+		}
+
+		return $request;
 	}
 
 	private function requestWithSecret( string $secret ): WP_REST_Request {
