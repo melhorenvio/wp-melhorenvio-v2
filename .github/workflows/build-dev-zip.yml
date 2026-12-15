@@ -75,6 +75,7 @@ jobs:
             --exclude=.phpunit.cache \
             --exclude=sonar-project.properties \
             --exclude=.claude \
+            --exclude=CLAUDE.md \
             --exclude=webpack.config.js \
             --exclude=package.json \
             --exclude=package-lock.json \
