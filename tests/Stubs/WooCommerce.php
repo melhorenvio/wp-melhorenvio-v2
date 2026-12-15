@@ -458,6 +458,18 @@ if ( ! class_exists( 'WC_Email' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WC_DateTime' ) ) {
+	/**
+	 * Same base as WooCommerce (extends DateTime); date_i18n() formats without translating.
+	 */
+	class WC_DateTime extends DateTime {
+
+		public function date_i18n( $format = 'Y-m-d' ) {
+			return $this->format( $format );
+		}
+	}
+}
+
 final class WooCommerceFakes {
 
 	public static function reset(): void {

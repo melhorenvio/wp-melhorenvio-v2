@@ -18,6 +18,7 @@ use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
 use MelhorEnvio\Http\Controllers\Checkout\CheckoutFieldsController;
 use MelhorEnvio\Http\Controllers\Checkout\CheckoutPostcodeAutofillController;
 use MelhorEnvio\Http\Controllers\Checkout\PostcodeLookupController;
+use MelhorEnvio\Http\Controllers\Frontend\OrderTrackingController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Http\Controllers\Order\InvoiceProviderKeyController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
@@ -62,6 +63,7 @@ final class HookManagerTest extends TestCase {
 		QuotationController::class,
 		NFeXmlUploadController::class,
 		ProductShippingCalculatorController::class,
+		OrderTrackingController::class,
 		CheckoutFieldsController::class,
 		PostcodeLookupController::class,
 		CheckoutPostcodeAutofillController::class,

@@ -24,7 +24,7 @@ WooCommerce adiciona a nota "Email template ... sent to ..." no pedido.
 - A rota não respeita o liga/desliga do e-mail; o plugin respeita no filtro: e-mail desligado (padrão de "entregue" e "problema") ou evento já enviado com o mesmo código não é template válido, a rota responde 400 e o WC não grava a nota "Email template ... sent". O backend trata esse 400 como aviso, sem retry. Ligar o e-mail depois vale para os próximos eventos.
 - Cada evento é enviado **uma vez por código de rastreio**: retries e re-syncs não reenviam, e uma etiqueta nova (reenvio do pedido) com outro código avisa de novo.
 - Se o destinatário ficar vazio depois da validação da rota (ex.: filtro `woocommerce_email_recipient_{id}`), o e-mail não sai e o motivo fica no log `melhor-envio` do WooCommerce.
-- O link do e-mail (`{tracking_url}`) só usa `_melhor_envio_tracking_url` se for do Melhor Rastreio; qualquer outro valor (ex.: a URL de impressão da etiqueta gravada por versões antigas do backend) é trocado pelo link montado a partir do código.
+- O link do e-mail (`{tracking_url}`) só usa `_melhor_envio_tracking_url` se for link http(s) do Melhor Rastreio; qualquer outro valor (ex.: a URL de impressão da etiqueta gravada por versões antigas do backend) é trocado pelo link montado a partir do código.
 - A marca `_melhor_envio_notified_events` é gravada sem salvar o pedido (`OrderMetaPersister`), para não disparar `order.updated` nos webhooks com HPOS.
 - A deduplicação lê e grava a marca sem lock: duas chamadas simultâneas do mesmo evento podem enviar dois e-mails. O backend envia cada evento uma vez por etiqueta, então isso só acontece em reentrega concorrente.
 
@@ -81,6 +81,8 @@ add_filter( 'melhor_envio_shipment_email_show_order_details', '__return_false' )
 | `_melhor_envio_notified_events`   | plugin             | Envios já feitos (dedup), `evento:código`, ex.: `["posted:AA123456789BR"]` |
 
 Hooks, metas de status e compatibilidade com plugins de WhatsApp/SMS e de rastreio, que saem da escrita das metas e não desta rota: [hooks.md](hooks.md).
+
+O mesmo rastreio aparece para o comprador em Minha conta > Ver pedido e na página "Rastrear pedido": [rastreio-minha-conta.md](rastreio-minha-conta.md).
 
 ## Entregabilidade
 
