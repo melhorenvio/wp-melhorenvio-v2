@@ -10,6 +10,7 @@ use MelhorEnvio\Database\Repositories\WordPressDatabaseRepository;
 use MelhorEnvio\Http\Controllers\Admin\AdminMenuController;
 use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
 use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
+use MelhorEnvio\Services\Auth\ApiKeyService;
 use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
@@ -52,13 +53,15 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 		);
 		$this->container->singleton( IntegradorSettingsService::class, IntegradorSettingsService::class );
 		$this->container->singleton( SecretService::class, SecretService::class );
+		$this->container->singleton( ApiKeyService::class, ApiKeyService::class );
 		$this->container->singleton( SignatureService::class, SignatureService::class );
 		$this->container->singleton(
 			SaveSecretController::class,
 			static fn( Container $container ) => new SaveSecretController(
 				$container->get( SecretService::class ),
 				$container->get( SignatureService::class ),
-				$container->get( ShippingZoneService::class )
+				$container->get( ShippingZoneService::class ),
+				$container->get( ApiKeyService::class )
 			)
 		);
 		$this->container->singleton(
