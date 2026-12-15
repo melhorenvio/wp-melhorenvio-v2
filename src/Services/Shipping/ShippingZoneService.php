@@ -8,17 +8,23 @@ final class ShippingZoneService {
 
 	private const METHOD_ID = 'melhor_envio';
 
+	/**
+	 * Lê os métodos direto do data store: get_shipping_methods() só devolve métodos com classe
+	 * registrada, e no uninstall o plugin já está desativado (melhor_envio não está registrado).
+	 */
 	public function removeMethod(): void {
-		if ( ! class_exists( 'WC_Shipping_Zones' ) ) {
+		if ( ! class_exists( 'WC_Shipping_Zones' ) || ! class_exists( 'WC_Data_Store' ) ) {
 			return;
 		}
+
+		$dataStore = \WC_Data_Store::load( 'shipping-zone' );
 
 		foreach ( \WC_Shipping_Zones::get_zones() as $zoneData ) {
 			$zone = new \WC_Shipping_Zone( $zoneData['id'] );
 
-			foreach ( $zone->get_shipping_methods( false ) as $method ) {
-				if ( $method->id === self::METHOD_ID ) {
-					$zone->delete_shipping_method( $method->instance_id );
+			foreach ( $dataStore->get_methods( $zone->get_id(), false ) as $method ) {
+				if ( $method->method_id === self::METHOD_ID ) {
+					$zone->delete_shipping_method( (int) $method->instance_id );
 				}
 			}
 		}

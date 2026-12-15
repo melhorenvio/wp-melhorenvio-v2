@@ -72,11 +72,39 @@ if ( ! class_exists( 'WC_Data_Store' ) ) {
 		public static $stores = array();
 
 		public static function load( string $object_type ): object {
+			if ( $object_type === 'shipping-zone' && ! isset( self::$stores[ $object_type ] ) ) {
+				return new WC_Shipping_Zone_Data_Store_Fake();
+			}
+
 			if ( ! isset( self::$stores[ $object_type ] ) ) {
 				throw new RuntimeException( "No fake data store seeded for '{$object_type}'." );
 			}
 
 			return self::$stores[ $object_type ];
+		}
+	}
+}
+
+if ( ! class_exists( 'WC_Shipping_Zone_Data_Store_Fake' ) ) {
+	/**
+	 * Data store padrão de 'shipping-zone': devolve as linhas cruas da tabela de métodos a partir de
+	 * WC_Shipping_Zone::$records[ $id ]['methods'] e ['unregistered_methods']. Os 'unregistered_methods'
+	 * simulam métodos sem classe registrada, que só aparecem aqui e não em get_shipping_methods().
+	 */
+	class WC_Shipping_Zone_Data_Store_Fake {
+
+		public function get_methods( $zone_id, $enabled_only ): array {
+			$record = WC_Shipping_Zone::$records[ (int) $zone_id ] ?? array();
+			$rows   = array();
+
+			foreach ( array_merge( $record['methods'] ?? array(), $record['unregistered_methods'] ?? array() ) as $method ) {
+				$rows[] = (object) array(
+					'method_id'   => $method->id,
+					'instance_id' => (string) $method->instance_id,
+				);
+			}
+
+			return $rows;
 		}
 	}
 }
