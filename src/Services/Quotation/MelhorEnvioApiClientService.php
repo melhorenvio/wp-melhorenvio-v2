@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace MelhorEnvio\Services\Quotation;
 
+use MelhorEnvio\Services\Auth\SecretService;
+use MelhorEnvio\Support\FreshOption;
+
 final class MelhorEnvioApiClientService {
 
-	private const TOKEN_OPTION   = 'melhor_envio_integrador_quotation_token';
 	private const API_URL_OPTION = 'melhor_envio_integrador_me_api_url';
+
+	private QuotationTokenStore $tokenStore;
+	private QuotationTokenRenewalService $tokenRenewal;
+
+	public function __construct( ?QuotationTokenStore $tokenStore = null, ?QuotationTokenRenewalService $tokenRenewal = null ) {
+		$this->tokenStore   = $tokenStore ?? new QuotationTokenStore();
+		$this->tokenRenewal = $tokenRenewal ?? new QuotationTokenRenewalService( new SecretService(), $this->tokenStore );
+	}
 
 	private function getBaseUrl(): string {
 		return rtrim( (string) get_option( self::API_URL_OPTION, 'https://melhorenvio.com.br' ), '/' );
-	}
-
-	private function getToken(): ?string {
-		$token = get_option( self::TOKEN_OPTION );
-		return $token ?: null;
 	}
 
 	/**
@@ -28,15 +33,19 @@ final class MelhorEnvioApiClientService {
 	private const LOG_CONTEXT = array( 'source' => 'melhor-envio-cotacao' );
 
 	public function getQuotations( string $fromCep, string $toCep, array $items ): array {
-		$token   = $this->getToken();
+		$token   = (string) $this->tokenStore->getToken();
 		$fromCep = preg_replace( '/\D/', '', $fromCep );
 		$toCep   = preg_replace( '/\D/', '', $toCep );
 
-		if ( ! $this->canQuote( (string) $token, $fromCep, $toCep ) ) {
+		if ( ! $this->canQuote( $token, $fromCep, $toCep ) ) {
 			return array();
 		}
 
-		$body = $this->requestQuotations( (string) $token, $fromCep, $toCep, $items );
+		list( $status, $body ) = $this->requestQuotations( $token, $fromCep, $toCep, $items );
+
+		if ( $status === 401 ) {
+			$body = $this->requestWithRenewedToken( $token, $fromCep, $toCep, $items );
+		}
 
 		if ( $body === null ) {
 			return array();
@@ -84,11 +93,30 @@ final class MelhorEnvioApiClientService {
 		return true;
 	}
 
+	private function requestWithRenewedToken( string $rejectedToken, string $fromCep, string $toCep, array $items ): ?array {
+		$renewedToken = FreshOption::get( QuotationTokenStore::TOKEN_OPTION );
+
+		if ( $renewedToken === null || hash_equals( $rejectedToken, $renewedToken ) ) {
+			$this->logger()->debug( 'Token de cotação recusado (HTTP 401); pedindo um novo ao Melhor Integrador.', self::LOG_CONTEXT );
+
+			$renewedToken = $this->tokenRenewal->renew( QuotationTokenRenewalService::TRIGGER_QUOTATION )
+				?? FreshOption::get( QuotationTokenStore::TOKEN_OPTION );
+		}
+
+		if ( $renewedToken === null || hash_equals( $rejectedToken, $renewedToken ) ) {
+			return null;
+		}
+
+		list( , $body ) = $this->requestQuotations( $renewedToken, $fromCep, $toCep, $items );
+
+		return $body;
+	}
+
 	/**
-	 * Chama o endpoint de cotação e devolve o corpo decodificado, ou null quando a
-	 * requisição falha, retorna status diferente de 200 ou JSON inválido.
+	 * Chama o endpoint de cotação e devolve o status HTTP (0 em erro de requisição) e o corpo
+	 * decodificado, ou null no corpo quando a requisição falha, retorna status diferente de 200 ou JSON inválido.
 	 */
-	private function requestQuotations( string $token, string $fromCep, string $toCep, array $items ): ?array {
+	private function requestQuotations( string $token, string $fromCep, string $toCep, array $items ): array {
 		$payload = array(
 			'from'     => array( 'postal_code' => $fromCep ),
 			'to'       => array( 'postal_code' => $toCep ),
@@ -115,20 +143,21 @@ final class MelhorEnvioApiClientService {
 			)
 		);
 
+		$status  = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
 		$rawBody = $this->successfulResponseBody( $response );
 
 		if ( $rawBody === null ) {
-			return null;
+			return array( $status, null );
 		}
 
 		$body = json_decode( $rawBody, true );
 
 		if ( ! is_array( $body ) ) {
 			$this->logger()->error( 'Cotação retornou JSON inválido.', self::LOG_CONTEXT );
-			return null;
+			return array( $status, null );
 		}
 
-		return $body;
+		return array( $status, $body );
 	}
 
 	/**

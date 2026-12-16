@@ -8,6 +8,7 @@ use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Support\AppOrigins;
 use MelhorEnvio\Support\Capabilities;
+use MelhorEnvio\Support\MelhorIntegradorBaseUrl;
 
 final class AdminPageController {
 
@@ -47,7 +48,7 @@ final class AdminPageController {
 		$signature     = $canManageAccount ? $this->signatureManager->getSignature() : null;
 		$signatureJson = json_encode( $signature, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
 
-		$baseUrl     = getenv( 'MELHOR_INTEGRADOR_BASE_URL' ) ?: get_option( 'melhor_integrador_base_url', 'https://woocommerceenvios.com' );
+		$baseUrl     = MelhorIntegradorBaseUrl::get();
 		$baseUrlJson = json_encode( $baseUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
 
 		// Origens do app do MI que podem receber a assinatura. Versão de observação (INT-2499): origem fora

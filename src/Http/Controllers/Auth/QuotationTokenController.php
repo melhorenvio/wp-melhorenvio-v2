@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace MelhorEnvio\Http\Controllers\Auth;
 
 use MelhorEnvio\Services\Auth\SecretService;
-use MelhorEnvio\Services\Shipping\ShippingZoneService;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Http\Controllers\Concerns\ValidatesAuthentication;
 use MelhorEnvio\Http\Controllers\RestEndpointContract;
 use WP_REST_Request;
@@ -15,17 +15,16 @@ final class QuotationTokenController extends RestEndpointContract {
 
 	use ValidatesAuthentication;
 
-	private const ROUTE        = '/quotation-token';
-	private const TOKEN_OPTION = 'melhor_envio_integrador_quotation_token';
+	private const ROUTE = '/quotation-token';
 
-	private ShippingZoneService $shippingZoneSetup;
+	private QuotationTokenStore $tokenStore;
 
 	public function __construct(
 		SecretService $secretManager,
-		ShippingZoneService $shippingZoneSetup
+		QuotationTokenStore $tokenStore
 	) {
-		$this->secretManager    = $secretManager;
-		$this->shippingZoneSetup = $shippingZoneSetup;
+		$this->secretManager = $secretManager;
+		$this->tokenStore    = $tokenStore;
 	}
 
 	public function registerRoute(): void {
@@ -48,11 +47,10 @@ final class QuotationTokenController extends RestEndpointContract {
 	}
 
 	public function handleRequest( WP_REST_Request $request ): WP_REST_Response {
-		$quotationToken = $request->get_param( 'quotation_token' );
+		$quotationToken = (string) $request->get_param( 'quotation_token' );
 
-		update_option( self::TOKEN_OPTION, $quotationToken );
-
-		$this->shippingZoneSetup->ensureMethodRegistered();
+		$this->tokenStore->save( $quotationToken, null );
+		$this->tokenStore->clearErrorState();
 
 		return new WP_REST_Response(
 			array( 'message' => 'Quotation token saved successfully.' ),
