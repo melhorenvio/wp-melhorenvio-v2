@@ -111,6 +111,7 @@ Nova versão com painel centralizado e conexão automática da conta Melhor Envi
 * Novos e-mails do WooCommerce ao comprador quando o pedido é enviado, entregue ou tem problema na entrega, com código e link de rastreio (WooCommerce 9.8 ou superior); personalizáveis em WooCommerce > Configurações > E-mails
 * Ao excluir o plugin pelo painel, desfaz a conexão com o Melhor Integrador (token, método de envio e webhooks), como o "Desconectar"
 * Pedido com o mesmo produto em mais de uma linha chega ao Melhor Integrador com um item por linha, com peso, volume e valor segurado corretos
+* Cotação usa a dimensão padrão do modo legado quando a configuração do Melhor Integrador ainda não tem a dimensão padrão, e a dimensão padrão do Melhor Integrador deixa de ser convertida pela unidade da loja (sempre cm e kg)
 
 = 3.1.0 =
 * Renova sozinho o token de cotação com o Melhor Integrador antes de vencer, sem depender de o lojista abrir o painel; mostra aviso no admin quando a renovação é recusada
