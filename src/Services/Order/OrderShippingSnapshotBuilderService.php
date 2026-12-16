@@ -136,14 +136,13 @@ final class OrderShippingSnapshotBuilderService {
 		$lineItemsByProductId = array();
 
 		foreach ( $order->get_items() as $lineItem ) {
-			$key                          = $lineItem->get_variation_id() ?: $lineItem->get_product_id();
-			$lineItemsByProductId[ $key ] = $lineItem;
+			$lineItemsByProductId[ $lineItem->get_variation_id() ?: $lineItem->get_product_id() ][] = $lineItem;
 		}
 
 		$products = array();
 
-		foreach ( $items as $item ) {
-			$lineItem = $lineItemsByProductId[ $item['id'] ] ?? null;
+		foreach ( array_reverse( $items ) as $item ) {
+			$lineItem = empty( $lineItemsByProductId[ $item['id'] ] ) ? null : array_pop( $lineItemsByProductId[ $item['id'] ] );
 
 			$products[] = array(
 				'id'              => $lineItem ? $lineItem->get_id() : $item['id'],
@@ -159,6 +158,6 @@ final class OrderShippingSnapshotBuilderService {
 			);
 		}
 
-		return $products;
+		return array_reverse( $products );
 	}
 }

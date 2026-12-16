@@ -51,6 +51,23 @@ do_action( "melhor_envio_shipment_{$event}", $order, $data );
 
 Os hooks disparam mesmo com o e-mail correspondente desabilitado — dá para usar só WhatsApp/SMS.
 
+## Filtros
+
+```php
+/**
+ * Exibe o rastreio do envio no pedido do comprador (Minha conta > Ver pedido e Rastrear pedido).
+ *
+ * @param bool     $show  Padrão: false com pedido on-hold/cancelled/refunded ou com WooCommerce
+ *                        Shipment Tracking / Advanced Shipment Tracking ativo e o código atual em
+ *                        _wc_shipment_tracking_items.
+ * @param WC_Order $order
+ * @param array    $data  array( 'shipments' => array[], 'is_pending' => bool )
+ */
+apply_filters( 'melhor_envio_order_tracking_display', $show, $order, $data );
+```
+
+Detalhes, variáveis e override do template: [rastreio-minha-conta.md](rastreio-minha-conta.md).
+
 ## Metas do pedido
 
 Leia sempre com `$order->get_meta()` (compatível com HPOS).

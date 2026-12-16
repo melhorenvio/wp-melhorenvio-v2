@@ -10,6 +10,7 @@ use MelhorEnvio\Database\Repositories\WordPressDatabaseRepository;
 use MelhorEnvio\Http\Controllers\Admin\AdminMenuController;
 use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
 use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
+use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
@@ -18,7 +19,10 @@ use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
+use MelhorEnvio\Http\Controllers\Frontend\OrderTrackingController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
+use MelhorEnvio\Http\Controllers\Checkout\CheckoutPostcodeAutofillController;
+use MelhorEnvio\Http\Controllers\Checkout\PostcodeLookupController;
 use MelhorEnvio\Hooks\HookManager;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
 use MelhorEnvio\Services\Quotation\PostalCodeLocationClientService;
@@ -30,6 +34,7 @@ use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
 use MelhorEnvio\Http\Controllers\Settings\MigrateModeController;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
+use MelhorEnvio\Services\Shipment\OrderTrackingViewData;
 use MelhorEnvio\Services\Shipment\ShipmentEventRegistry;
 use MelhorEnvio\Services\Shipment\ShipmentEventService;
 use MelhorEnvio\Services\Shipment\ShipmentOrderData;
@@ -99,6 +104,8 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			)
 		);
 		$this->container->singleton( PostalCodeLocationClientService::class, PostalCodeLocationClientService::class );
+		$this->container->singleton( PostcodeLookupController::class, PostcodeLookupController::class );
+		$this->container->singleton( CheckoutPostcodeAutofillController::class, CheckoutPostcodeAutofillController::class );
 		$this->container->singleton( ShippingZoneService::class, ShippingZoneService::class );
 		$this->container->singleton( MelhorIntegradorWebhookService::class, MelhorIntegradorWebhookService::class );
 		$this->container->singleton( ImmediateWebhookDeliveryService::class, ImmediateWebhookDeliveryService::class );
@@ -110,8 +117,8 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			)
 		);
 		$this->container->singleton(
-			DisconnectController::class,
-			static fn( Container $container ) => new DisconnectController(
+			DisconnectService::class,
+			static fn( Container $container ) => new DisconnectService(
 				$container->get( SecretService::class ),
 				$container->get( ShippingZoneService::class ),
 				$container->get( MelhorIntegradorWebhookService::class ),
@@ -123,6 +130,13 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			MigrateModeController::class,
 			static fn( Container $container ) => new MigrateModeController(
 				$container->get( SecretService::class )
+			)
+		);
+		$this->container->singleton(
+			DisconnectController::class,
+			static fn( Container $container ) => new DisconnectController(
+				$container->get( SecretService::class ),
+				$container->get( DisconnectService::class )
 			)
 		);
 		$this->container->singleton( ModeNoticeController::class, ModeNoticeController::class );
@@ -163,6 +177,19 @@ final class CoreServiceProvider extends AbstractServiceProvider {
 			static fn( Container $container ) => new JoinotifyShipmentController(
 				$container->get( ShipmentEventRegistry::class ),
 				$container->get( ShipmentOrderData::class )
+			)
+		);
+		$this->container->singleton(
+			OrderTrackingViewData::class,
+			static fn( Container $container ) => new OrderTrackingViewData(
+				$container->get( ShipmentEventRegistry::class ),
+				$container->get( ShipmentOrderData::class )
+			)
+		);
+		$this->container->singleton(
+			OrderTrackingController::class,
+			static fn( Container $container ) => new OrderTrackingController(
+				$container->get( OrderTrackingViewData::class )
 			)
 		);
 		$this->container->singleton(

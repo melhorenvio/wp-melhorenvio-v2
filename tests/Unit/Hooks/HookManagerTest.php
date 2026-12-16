@@ -16,15 +16,20 @@ use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
 use MelhorEnvio\Http\Controllers\Checkout\CheckoutFieldsController;
+use MelhorEnvio\Http\Controllers\Checkout\CheckoutPostcodeAutofillController;
+use MelhorEnvio\Http\Controllers\Checkout\PostcodeLookupController;
+use MelhorEnvio\Http\Controllers\Frontend\OrderTrackingController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Http\Controllers\Order\InvoiceProviderKeyController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportNoticeController;
+use MelhorEnvio\Http\Controllers\Order\OrderBuyerFieldsController;
 use MelhorEnvio\Http\Controllers\Order\OrderInvoiceKeyMetaBoxController;
 use MelhorEnvio\Http\Controllers\Order\OrderMetaBackfillController;
 use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
 use MelhorEnvio\Http\Controllers\Order\OrderNoteInvoiceKeyController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Settings\GetSettingsController;
@@ -59,13 +64,18 @@ final class HookManagerTest extends TestCase {
 		QuotationController::class,
 		NFeXmlUploadController::class,
 		ProductShippingCalculatorController::class,
+		OrderTrackingController::class,
 		CheckoutFieldsController::class,
+		PostcodeLookupController::class,
+		CheckoutPostcodeAutofillController::class,
 		OrderMetaBackfillController::class,
+		OrderBuyerFieldsController::class,
 		OrderInvoiceKeyMetaBoxController::class,
 		OrderNoteInvoiceKeyController::class,
 		InvoiceProviderKeyController::class,
 		OrderBulkImportController::class,
 		OrderBulkImportNoticeController::class,
+		ShipmentEmailController::class,
 		ShipmentMetaEventController::class,
 		JoinotifyShipmentController::class,
 	);

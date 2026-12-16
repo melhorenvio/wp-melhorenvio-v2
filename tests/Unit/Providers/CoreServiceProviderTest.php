@@ -14,6 +14,9 @@ use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
+use MelhorEnvio\Http\Controllers\Checkout\CheckoutPostcodeAutofillController;
+use MelhorEnvio\Http\Controllers\Checkout\PostcodeLookupController;
+use MelhorEnvio\Http\Controllers\Frontend\OrderTrackingController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
@@ -22,6 +25,7 @@ use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Settings\MigrateModeController;
 use MelhorEnvio\Providers\CoreServiceProvider;
+use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
@@ -30,6 +34,7 @@ use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
 use MelhorEnvio\Services\Quotation\QuotationTokenRenewalService;
 use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
+use MelhorEnvio\Services\Shipment\OrderTrackingViewData;
 use MelhorEnvio\Services\Shipment\ShipmentEventRegistry;
 use MelhorEnvio\Services\Shipment\ShipmentEventService;
 use MelhorEnvio\Services\Shipment\ShipmentOrderData;
@@ -80,8 +85,11 @@ final class CoreServiceProviderTest extends TestCase {
 			ProductShippingCalculatorController::class,
 			MelhorEnvioApiClientService::class,
 			PostalCodeLocationClientService::class,
+			PostcodeLookupController::class,
+			CheckoutPostcodeAutofillController::class,
 			ShippingZoneService::class,
 			QuotationTokenController::class,
+			DisconnectService::class,
 			DisconnectController::class,
 			MigrateModeController::class,
 			ModeNoticeController::class,
@@ -97,6 +105,8 @@ final class CoreServiceProviderTest extends TestCase {
 			ShipmentEmailController::class,
 			ShipmentMetaEventController::class,
 			JoinotifyShipmentController::class,
+			OrderTrackingViewData::class,
+			OrderTrackingController::class,
 		);
 
 		return array_combine(
@@ -135,10 +145,14 @@ final class CoreServiceProviderTest extends TestCase {
 		self::assertSame( $this->container->get( SecretService::class ), self::property( $renewal, 'secrets' ) );
 		self::assertSame( $renewal, self::property( $this->container->get( QuotationTokenRenewalScheduler::class ), 'tokenRenewal' ) );
 		self::assertSame( $store, self::property( $this->container->get( QuotationTokenController::class ), 'tokenStore' ) );
-		self::assertSame( $store, self::property( $this->container->get( DisconnectController::class ), 'tokenStore' ) );
+		self::assertSame( $store, self::property( $this->container->get( DisconnectService::class ), 'tokenStore' ) );
 		self::assertSame(
 			$this->container->get( QuotationTokenRenewalScheduler::class ),
-			self::property( $this->container->get( DisconnectController::class ), 'tokenRenewalScheduler' )
+			self::property( $this->container->get( DisconnectService::class ), 'tokenRenewalScheduler' )
+		);
+		self::assertSame(
+			$this->container->get( DisconnectService::class ),
+			self::property( $this->container->get( DisconnectController::class ), 'disconnectService' )
 		);
 		self::assertSame( $store, self::property( $this->container->get( QuotationTokenNoticeController::class ), 'tokenStore' ) );
 	}
