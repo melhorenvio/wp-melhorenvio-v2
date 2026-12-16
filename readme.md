@@ -2,9 +2,9 @@
 Contributors: melhorenvio
 Tags: frete, woocommerce, correios, envio, logística
 Requires at least: 4.7
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.8
+Stable tag: 3.1.0
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -70,7 +70,7 @@ Não. Não há mensalidades nem contratos individuais com as transportadoras. Vo
 A cotação considera todas as transportadoras habilitadas na sua conta Melhor Envio, incluindo os Correios e diversas transportadoras privadas.
 
 = Uso a versão anterior do plugin. O que acontece ao atualizar? =
-Lojas que utilizam a versão anterior (legado) continuam funcionando normalmente e podem migrar para a nova versão a qualquer momento pelo próprio painel administrativo, sem perda de configurações.
+Lojas que utilizam a versão anterior (legado) continuam funcionando normalmente. Ao concluir a configuração no Melhor Integrador e salvar as primeiras configurações, o plugin passa sozinho para a nova versão: os serviços da versão anterior ficam ocultos, sem perda de configurações. Também é possível migrar antes pelo próprio painel administrativo. Para voltar, use o link "Voltar para versão anterior" na lista de plugins.
 
 = Preciso instalar um plugin de campos de checkout? =
 Não. A partir da versão 3.0, os campos necessários para o funcionamento do frete são adicionados automaticamente pelo próprio Melhor Envio. Se você já usa o plugin Calculadora de Frete e Campos Checkout para o Brasil, a compatibilidade continua garantida.
@@ -97,6 +97,19 @@ Acesse nossa [central de ajuda](https://centraldeajuda.melhorenvio.com.br/hc/pt-
 Nova versão com painel centralizado e conexão automática da conta Melhor Envio, sem necessidade de gerar token manualmente. Lojas na versão legado continuam funcionando e podem migrar pelo painel.
 
 == Changelog ==
+
+= 3.1.0 =
+* Renova sozinho o token de cotação com o Melhor Integrador antes de vencer, sem depender de o lojista abrir o painel; mostra aviso no admin quando a renovação é recusada
+* Receber um token novo (no login ou na renovação) não recoloca mais o método Melhor Envio na zona "Brasil"; isso acontece só ao conectar a conta
+* Adiciona o método Melhor Envio em todas as zonas de entrega que cobrem o Brasil (ex.: zonas por estado), não só na zona "Brasil"
+* A loja passa para o modo Melhor Integrador ao salvar as primeiras configurações no painel, sem precisar clicar em "Migrar"
+* "Não exibir calculadora" da versão legado passa a ser migrado como calculadora desligada
+* Lê a chave da NF-e emitida pelo plugin WebmaniaBR e adiciona o filtro `melhorenvio_invoice_key` para outros emissores
+* Ao salvar a chave ou o XML da NF-e no pedido, o Melhor Integrador é avisado na hora, sem esperar a fila do WooCommerce
+* O banner de migração informa que a versão atual terá suporte até 31/01/2027
+* Declara compatibilidade com WordPress 7.2
+* Novos hooks `melhor_envio_shipment_event` e `melhor_envio_shipment_{evento}` e gatilhos no Joinotify para avisar o comprador por WhatsApp; o rastreio também é gravado no formato do WooCommerce Shipment Tracking, lido por plugins como o Advanced Shipment Tracking
+* Mostra o código e o link de rastreio na coluna "Rastreio" de Minha Conta no modo Melhor Integrador
 
 = 3.0.8 =
 * Corrige o loop de webhooks order.updated em lojas com HPOS: ler um pedido pela API REST não salva mais o pedido, e as marcas de controle do plugin são gravadas sem disparar novas atualizações

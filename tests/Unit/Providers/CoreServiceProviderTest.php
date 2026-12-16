@@ -10,20 +10,32 @@ use MelhorEnvio\Database\Repositories\WordPressDatabaseRepository;
 use MelhorEnvio\Hooks\HookManager;
 use MelhorEnvio\Http\Controllers\Admin\AdminMenuController;
 use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
+use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Auth\QuotationTokenController;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
+use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
+use MelhorEnvio\Http\Controllers\Settings\MigrateModeController;
 use MelhorEnvio\Providers\CoreServiceProvider;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Services\Quotation\MelhorEnvioApiClientService;
 use MelhorEnvio\Services\Quotation\PostalCodeLocationClientService;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalScheduler;
+use MelhorEnvio\Services\Quotation\QuotationTokenRenewalService;
+use MelhorEnvio\Services\Quotation\QuotationTokenStore;
 use MelhorEnvio\Services\Settings\IntegradorSettingsService;
+use MelhorEnvio\Services\Shipment\ShipmentEventRegistry;
+use MelhorEnvio\Services\Shipment\ShipmentEventService;
+use MelhorEnvio\Services\Shipment\ShipmentOrderData;
 use MelhorEnvio\Services\Shipping\CartItemsBuilderService;
 use MelhorEnvio\Services\Shipping\ShippingZoneService;
+use MelhorEnvio\Services\Webhook\ImmediateWebhookDeliveryService;
 use MelhorEnvio\Tests\TestCase;
 use Mockery;
 
@@ -71,8 +83,20 @@ final class CoreServiceProviderTest extends TestCase {
 			ShippingZoneService::class,
 			QuotationTokenController::class,
 			DisconnectController::class,
+			MigrateModeController::class,
 			ModeNoticeController::class,
 			NFeXmlUploadController::class,
+			ImmediateWebhookDeliveryService::class,
+			QuotationTokenStore::class,
+			QuotationTokenRenewalService::class,
+			QuotationTokenRenewalScheduler::class,
+			QuotationTokenNoticeController::class,
+			ShipmentEventRegistry::class,
+			ShipmentOrderData::class,
+			ShipmentEventService::class,
+			ShipmentEmailController::class,
+			ShipmentMetaEventController::class,
+			JoinotifyShipmentController::class,
 		);
 
 		return array_combine(
@@ -97,6 +121,40 @@ final class CoreServiceProviderTest extends TestCase {
 		self::assertInstanceOf( WordPressDatabaseRepository::class, $database );
 		self::assertSame( 'wp_test_orders', $database->getTableName( 'orders' ) );
 		self::assertSame( $database, $this->container->get( DatabaseInterface::class ) );
+	}
+
+	public function test_quotation_token_collaborators_share_container_singletons(): void {
+		$this->registerProvider();
+
+		$store   = $this->container->get( QuotationTokenStore::class );
+		$renewal = $this->container->get( QuotationTokenRenewalService::class );
+
+		self::assertSame( $store, self::property( $this->container->get( MelhorEnvioApiClientService::class ), 'tokenStore' ) );
+		self::assertSame( $renewal, self::property( $this->container->get( MelhorEnvioApiClientService::class ), 'tokenRenewal' ) );
+		self::assertSame( $store, self::property( $renewal, 'tokenStore' ) );
+		self::assertSame( $this->container->get( SecretService::class ), self::property( $renewal, 'secrets' ) );
+		self::assertSame( $renewal, self::property( $this->container->get( QuotationTokenRenewalScheduler::class ), 'tokenRenewal' ) );
+		self::assertSame( $store, self::property( $this->container->get( QuotationTokenController::class ), 'tokenStore' ) );
+		self::assertSame( $store, self::property( $this->container->get( DisconnectController::class ), 'tokenStore' ) );
+		self::assertSame(
+			$this->container->get( QuotationTokenRenewalScheduler::class ),
+			self::property( $this->container->get( DisconnectController::class ), 'tokenRenewalScheduler' )
+		);
+		self::assertSame( $store, self::property( $this->container->get( QuotationTokenNoticeController::class ), 'tokenStore' ) );
+	}
+
+	public function test_api_client_built_outside_container_has_its_own_renewal(): void {
+		$client = new MelhorEnvioApiClientService();
+
+		self::assertInstanceOf( QuotationTokenStore::class, self::property( $client, 'tokenStore' ) );
+		self::assertSame( self::property( $client, 'tokenStore' ), self::property( self::property( $client, 'tokenRenewal' ), 'tokenStore' ) );
+	}
+
+	private static function property( object $object, string $name ) {
+		$property = new \ReflectionProperty( $object, $name );
+		$property->setAccessible( true );
+
+		return $property->getValue( $object );
 	}
 
 	private function registerProvider(): void {
