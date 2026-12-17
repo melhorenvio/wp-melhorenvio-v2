@@ -175,6 +175,175 @@ final class SaveSettingsControllerTest extends TestCase {
 		);
 	}
 
+	public function test_handle_request_saves_postcode_autofill_with_other_checkout_keys(): void {
+		$body     = array(
+			'calculator'         => array( 'enabled' => true ),
+			'dimensions_default' => array( 'height' => 2 ),
+			'checkout'           => array(
+				'document_type'        => 'both',
+				'require_number'       => true,
+				'require_neighborhood' => false,
+				'postcode_autofill'    => false,
+			),
+		);
+		$expected = array(
+			'calculator'         => array( 'enabled' => true ),
+			'dimensions_default' => array( 'height' => 2.0 ),
+			'checkout'           => array(
+				'document_type'        => 'both',
+				'require_number'       => true,
+				'require_neighborhood' => false,
+				'postcode_autofill'    => false,
+			),
+		);
+		Functions\expect( 'update_option' )->once()->with( self::SETTINGS_OPTION, $expected )->andReturn( true );
+
+		$response = $this->controller->handleRequest( $this->requestWithBody( (string) json_encode( $body ) ) );
+
+		self::assertSame( 200, $response->get_status() );
+		self::assertSame( $expected, $response->get_data() );
+	}
+
+	/**
+	 * @dataProvider postcodeAutofillValues
+	 *
+	 * @param mixed $value
+	 */
+	public function test_handle_request_converts_postcode_autofill_strictly( $value, bool $expected ): void {
+		$saved = array( 'checkout' => array( 'postcode_autofill' => $expected ) );
+		Functions\expect( 'update_option' )->once()->with( self::SETTINGS_OPTION, $saved )->andReturn( true );
+
+		$response = $this->controller->handleRequest(
+			$this->requestWithBody( (string) json_encode( array( 'checkout' => array( 'postcode_autofill' => $value ) ) ) )
+		);
+
+		self::assertSame( $saved, $response->get_data() );
+	}
+
+	public function postcodeAutofillValues(): array {
+		return array(
+			'true'         => array( true, true ),
+			'false'        => array( false, false ),
+			'string false' => array( 'false', false ),
+			'string zero'  => array( '0', false ),
+			'int zero'     => array( 0, false ),
+			'string true'  => array( 'true', true ),
+			'int one'      => array( 1, true ),
+		);
+	}
+
+	/**
+	 * @dataProvider unrecognizedPostcodeAutofillValues
+	 *
+	 * @param mixed $value
+	 */
+	public function test_handle_request_drops_unrecognized_postcode_autofill( $value ): void {
+		$saved = array( 'checkout' => array( 'require_number' => true ) );
+		Functions\expect( 'update_option' )->once()->with( self::SETTINGS_OPTION, $saved )->andReturn( true );
+
+		$response = $this->controller->handleRequest(
+			$this->requestWithBody(
+				(string) json_encode(
+					array(
+						'checkout' => array(
+							'require_number'    => true,
+							'postcode_autofill' => $value,
+						),
+					)
+				)
+			)
+		);
+
+		self::assertSame( $saved, $response->get_data() );
+	}
+
+	public function unrecognizedPostcodeAutofillValues(): array {
+		return array(
+			'unknown string' => array( 'talvez' ),
+			'array'          => array( array( true ) ),
+			'number two'     => array( 2 ),
+		);
+	}
+
+	/*
+	 * QA INT-2857: ida e volta save -> leitura, como o push do tray-native chega à loja.
+	 */
+
+	/**
+	 * @dataProvider pushedPostcodeAutofill
+	 *
+	 * @param mixed $pushed
+	 */
+	public function test_pushed_postcode_autofill_is_read_back_by_the_settings_service( $pushed, bool $enabled ): void {
+		$this->givenUpdateOptionPersistsInMemory();
+		$service = new IntegradorSettingsService();
+
+		$response = $this->controller->handleRequest(
+			$this->requestWithBody(
+				(string) json_encode(
+					array(
+						'calculator' => array( 'enabled' => true ),
+						'checkout'   => array(
+							'document_type'        => 'cpf_only',
+							'require_number'       => false,
+							'require_neighborhood' => true,
+							'postcode_autofill'    => $pushed,
+						),
+					)
+				)
+			)
+		);
+
+		self::assertSame( 200, $response->get_status() );
+		self::assertSame( $enabled, $service->isPostcodeAutofillEnabled() );
+		self::assertSame( 'cpf_only', $service->getCheckoutSettings()['document_type'] );
+		self::assertFalse( $service->getCheckoutSettings()['require_number'] );
+	}
+
+	public function pushedPostcodeAutofill(): array {
+		return array(
+			'false from the MI'                 => array( false, false ),
+			'true from the MI'                  => array( true, true ),
+			'int 0 accepted by tray-native'     => array( 0, false ),
+			'string "1" accepted by tray-native' => array( '1', true ),
+			'null is dropped (default on)'      => array( null, true ),
+		);
+	}
+
+	public function test_push_without_postcode_autofill_turns_it_back_to_the_default(): void {
+		$this->givenUpdateOptionPersistsInMemory();
+		$this->options[ self::SETTINGS_OPTION ] = array( 'checkout' => array( 'postcode_autofill' => false ) );
+		$service                                = new IntegradorSettingsService();
+
+		// MI sem a chave (front antigo): o push é o objeto inteiro, sem merge (RN2/RN4).
+		$this->controller->handleRequest( $this->requestWithBody( '{"checkout":{"document_type":"both","require_number":true,"require_neighborhood":true}}' ) );
+
+		self::assertArrayNotHasKey( 'postcode_autofill', $this->options[ self::SETTINGS_OPTION ]['checkout'] );
+		self::assertTrue( $service->isPostcodeAutofillEnabled() );
+	}
+
+	public function test_handle_request_saves_empty_string_postcode_autofill_as_false(): void {
+		// Comportamento atual de filter_var(FILTER_VALIDATE_BOOLEAN): "" é falso. O tray-native
+		// responde 422 para "" e null, então só chega aqui com escrita direta na rota.
+		Functions\expect( 'update_option' )
+			->once()
+			->with( self::SETTINGS_OPTION, array( 'checkout' => array( 'postcode_autofill' => false ) ) )
+			->andReturn( true );
+
+		$response = $this->controller->handleRequest( $this->requestWithBody( '{"checkout":{"postcode_autofill":""}}' ) );
+
+		self::assertSame( 200, $response->get_status() );
+	}
+
+	private function givenUpdateOptionPersistsInMemory(): void {
+		Functions\when( 'update_option' )->alias(
+			function ( string $key, $value ): bool {
+				$this->options[ $key ] = $value;
+				return true;
+			}
+		);
+	}
+
 	public function test_handle_request_keeps_empty_sections_sent_as_empty_objects(): void {
 		$expected = array(
 			'calculator'         => array(),

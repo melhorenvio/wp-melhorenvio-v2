@@ -10,15 +10,20 @@ use MelhorEnvio\Http\Controllers\Admin\ModeNoticeController;
 use MelhorEnvio\Http\Controllers\Admin\QuotationTokenNoticeController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportController;
 use MelhorEnvio\Http\Controllers\Order\OrderBulkImportNoticeController;
+use MelhorEnvio\Http\Controllers\Order\OrderBuyerFieldsController;
 use MelhorEnvio\Http\Controllers\Order\OrderInvoiceKeyMetaBoxController;
 use MelhorEnvio\Http\Controllers\Order\OrderNoteInvoiceKeyController;
 use MelhorEnvio\Http\Controllers\Order\InvoiceProviderKeyController;
 use MelhorEnvio\Http\Controllers\Order\JoinotifyShipmentController;
+use MelhorEnvio\Http\Controllers\Order\ShipmentEmailController;
 use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Order\NFeXmlUploadController;
 use MelhorEnvio\Http\Controllers\Admin\AppOriginMismatchController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Checkout\CheckoutFieldsController;
+use MelhorEnvio\Http\Controllers\Checkout\CheckoutPostcodeAutofillController;
+use MelhorEnvio\Http\Controllers\Checkout\PostcodeLookupController;
+use MelhorEnvio\Http\Controllers\Frontend\OrderTrackingController;
 use MelhorEnvio\Http\Controllers\Frontend\ProductShippingCalculatorController;
 use MelhorEnvio\Http\Controllers\Auth\DisconnectController;
 use MelhorEnvio\Http\Controllers\Order\OrderMetaBackfillController;
@@ -85,11 +90,23 @@ final class HookManager {
 		$productShippingCalculator = $this->container->get( ProductShippingCalculatorController::class );
 		$productShippingCalculator->register();
 
+		$orderTracking = $this->container->get( OrderTrackingController::class );
+		$orderTracking->register();
+
 		$checkoutFieldsManager = $this->container->get( CheckoutFieldsController::class );
 		$checkoutFieldsManager->register();
 
+		$postcodeLookupEndpoint = $this->container->get( PostcodeLookupController::class );
+		$postcodeLookupEndpoint->register();
+
+		$checkoutPostcodeAutofill = $this->container->get( CheckoutPostcodeAutofillController::class );
+		$checkoutPostcodeAutofill->register();
+
 		$orderMetaBackfill = $this->container->get( OrderMetaBackfillController::class );
 		$orderMetaBackfill->register();
+
+		$orderBuyerFields = $this->container->get( OrderBuyerFieldsController::class );
+		$orderBuyerFields->register();
 
 		$orderInvoiceKeyMetaBox = $this->container->get( OrderInvoiceKeyMetaBoxController::class );
 		$orderInvoiceKeyMetaBox->register();
@@ -105,6 +122,9 @@ final class HookManager {
 
 		$orderBulkImportNotice = $this->container->get( OrderBulkImportNoticeController::class );
 		$orderBulkImportNotice->register();
+
+		$shipmentEmail = $this->container->get( ShipmentEmailController::class );
+		$shipmentEmail->register();
 
 		$shipmentMetaEvent = $this->container->get( ShipmentMetaEventController::class );
 		$shipmentMetaEvent->register();

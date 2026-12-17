@@ -12,16 +12,82 @@ final class IntegradorSettingsServiceTest extends TestCase {
 
 	private const OPTION_KEY = 'melhor_envio_integrador_settings';
 
+	private const CHECKOUT_DEFAULTS = array(
+		'document_type'        => 'both',
+		'require_number'       => true,
+		'require_neighborhood' => true,
+		'postcode_autofill'    => true,
+	);
+
 	private IntegradorSettingsService $service;
 
 	protected function setUp(): void {
 		parent::setUp();
+
+		Functions\when( 'wc_get_dimension' )->alias(
+			static function ( $value, $toUnit, $fromUnit = '' ) {
+				return $value * array( 'cm' => 1.0, 'mm' => 0.1, 'in' => 2.54 )[ $fromUnit ];
+			}
+		);
+		Functions\when( 'wc_get_weight' )->alias(
+			static function ( $value, $toUnit, $fromUnit = '' ) {
+				return $value * array( 'kg' => 1.0, 'g' => 0.001, 'lbs' => 0.5 )[ $fromUnit ];
+			}
+		);
+
 		$this->service = new IntegradorSettingsService();
 	}
 
 	public function test_get_settings_returns_stored_settings(): void {
 		$stored = array( 'calculator' => array( 'enabled' => true ) );
 		$this->givenOptions( array( self::OPTION_KEY => $stored ) );
+
+		self::assertSame( $stored, $this->service->getSettings() );
+	}
+
+	public function test_stored_settings_without_dimensions_use_legacy_dimensions(): void {
+		$this->givenOptions(
+			array(
+				self::OPTION_KEY                        => array( 'calculator' => array( 'enabled' => true ) ),
+				'melhor_envio_option_dimension_default' => array(
+					'height' => '10',
+					'width'  => '20',
+					'length' => '30',
+					'weight' => '2',
+				),
+			)
+		);
+
+		self::assertSame(
+			array(
+				'calculator'         => array( 'enabled' => true ),
+				'dimensions_default' => array(
+					'height' => 10.0,
+					'width'  => 20.0,
+					'length' => 30.0,
+					'weight' => 2.0,
+				),
+			),
+			$this->service->getSettings()
+		);
+	}
+
+	public function test_stored_dimensions_win_over_legacy_dimensions(): void {
+		$stored = array(
+			'dimensions_default' => array(
+				'height' => 5,
+				'width'  => 6,
+				'length' => 7,
+				'weight' => 0.8,
+			),
+		);
+
+		$this->givenOptions(
+			array(
+				self::OPTION_KEY                        => $stored,
+				'melhor_envio_option_dimension_default' => array( 'width' => '20' ),
+			)
+		);
 
 		self::assertSame( $stored, $this->service->getSettings() );
 	}
@@ -172,6 +238,32 @@ final class IntegradorSettingsServiceTest extends TestCase {
 		);
 	}
 
+	public function test_legacy_dimensions_are_converted_from_store_units_to_cm_and_kg(): void {
+		$this->givenOptions(
+			array(
+				'woocommerce_dimension_unit'            => 'in',
+				'woocommerce_weight_unit'               => 'g',
+				'melhor_envio_option_dimension_default' => array(
+					'height' => '10',
+					'width'  => '20',
+					'length' => '30',
+					'weight' => '800',
+				),
+			)
+		);
+
+		self::assertEqualsWithDelta(
+			array(
+				'height' => 25.4,
+				'width'  => 50.8,
+				'length' => 76.2,
+				'weight' => 0.8,
+			),
+			$this->service->getSettings()['dimensions_default'],
+			0.0001
+		);
+	}
+
 	public function test_legacy_dimensions_keep_only_known_keys_present(): void {
 		$this->givenOptions(
 			array(
@@ -230,16 +322,141 @@ final class IntegradorSettingsServiceTest extends TestCase {
 		self::assertFalse( $this->service->saveSettings( array( 'new' => true ) ) );
 	}
 
-	public function test_get_checkout_settings_returns_checkout_section(): void {
-		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'show_delivery_time' => true ) ) ) );
+	public function test_get_checkout_settings_returns_saved_checkout_section(): void {
+		$checkout = array(
+			'document_type'        => 'cnpj_only',
+			'require_number'       => false,
+			'require_neighborhood' => false,
+			'postcode_autofill'    => false,
+		);
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => $checkout ) ) );
 
-		self::assertSame( array( 'show_delivery_time' => true ), $this->service->getCheckoutSettings() );
+		self::assertSame( $checkout, $this->service->getCheckoutSettings() );
 	}
 
-	public function test_get_checkout_settings_returns_empty_array_when_section_missing(): void {
-		$this->givenOptions( array( self::OPTION_KEY => array( 'calculator' => array( 'enabled' => true ) ) ) );
+	public function test_get_checkout_settings_keeps_unknown_keys(): void {
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'show_delivery_time' => true ) ) ) );
 
-		self::assertSame( array(), $this->service->getCheckoutSettings() );
+		self::assertTrue( $this->service->getCheckoutSettings()['show_delivery_time'] );
+	}
+
+	/**
+	 * @dataProvider optionsWithoutCheckoutSection
+	 *
+	 * @param array<string, mixed> $options
+	 */
+	public function test_get_checkout_settings_returns_defaults_when_section_missing( array $options ): void {
+		$this->givenOptions( $options );
+
+		self::assertSame( self::CHECKOUT_DEFAULTS, $this->service->getCheckoutSettings() );
+	}
+
+	public function optionsWithoutCheckoutSection(): array {
+		return array(
+			'nothing saved'          => array( array() ),
+			'only calculator saved'  => array( array( self::OPTION_KEY => array( 'calculator' => array( 'enabled' => true ) ) ) ),
+			'checkout is not array'  => array( array( self::OPTION_KEY => array( 'checkout' => 'both' ) ) ),
+			'empty checkout section' => array( array( self::OPTION_KEY => array( 'checkout' => array(), 'calculator' => array() ) ) ),
+		);
+	}
+
+	public function test_get_checkout_settings_fills_missing_keys_with_defaults(): void {
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'require_number' => false ) ) ) );
+
+		self::assertSame(
+			array(
+				'document_type'        => 'both',
+				'require_number'       => false,
+				'require_neighborhood' => true,
+				'postcode_autofill'    => true,
+			),
+			$this->service->getCheckoutSettings()
+		);
+	}
+
+	/**
+	 * @dataProvider invalidDocumentTypes
+	 *
+	 * @param mixed $documentType
+	 */
+	public function test_get_checkout_settings_falls_back_to_both_for_unknown_document_type( $documentType ): void {
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'document_type' => $documentType ) ) ) );
+
+		self::assertSame( 'both', $this->service->getCheckoutSettings()['document_type'] );
+	}
+
+	public function invalidDocumentTypes(): array {
+		return array(
+			'unknown string' => array( 'rg_only' ),
+			'null'           => array( null ),
+			'integer'        => array( 1 ),
+		);
+	}
+
+	public function test_get_checkout_settings_casts_require_flags_to_bool(): void {
+		$this->givenOptions(
+			array( self::OPTION_KEY => array( 'checkout' => array( 'require_number' => '0', 'require_neighborhood' => 1 ) ) )
+		);
+
+		$checkout = $this->service->getCheckoutSettings();
+
+		self::assertFalse( $checkout['require_number'] );
+		self::assertTrue( $checkout['require_neighborhood'] );
+	}
+
+	/**
+	 * @dataProvider postcodeAutofillValues
+	 *
+	 * @param mixed $stored
+	 */
+	public function test_get_checkout_settings_converts_postcode_autofill_strictly( $stored, bool $expected ): void {
+		$this->givenOptions( array( self::OPTION_KEY => array( 'checkout' => array( 'postcode_autofill' => $stored ) ) ) );
+
+		self::assertSame( $expected, $this->service->getCheckoutSettings()['postcode_autofill'] );
+		self::assertSame( $expected, $this->service->isPostcodeAutofillEnabled() );
+	}
+
+	public function postcodeAutofillValues(): array {
+		return array(
+			'false'               => array( false, false ),
+			'string false'        => array( 'false', false ),
+			'string zero'         => array( '0', false ),
+			'int zero'            => array( 0, false ),
+			'true'                => array( true, true ),
+			'string one'          => array( '1', true ),
+			'unknown string'      => array( 'talvez', true ),
+			'null keeps default'  => array( null, true ),
+			'array keeps default' => array( array( 'x' ), true ),
+		);
+	}
+
+	/**
+	 * @dataProvider optionsWithoutPostcodeAutofill
+	 *
+	 * @param array<string, mixed> $options
+	 */
+	public function test_postcode_autofill_is_enabled_when_key_is_missing( array $options ): void {
+		$this->givenOptions( $options );
+
+		self::assertTrue( $this->service->isPostcodeAutofillEnabled() );
+	}
+
+	public function optionsWithoutPostcodeAutofill(): array {
+		return array(
+			'legacy mode'          => array( array( 'melhor_envio_option_where_show_calculator' => 'woocommerce_after_add_to_cart_form' ) ),
+			'store never saved'    => array( array() ),
+			'saved before the key' => array(
+				array(
+					self::OPTION_KEY => array(
+						'checkout' => array(
+							'document_type'        => 'cpf_only',
+							'require_number'       => false,
+							'require_neighborhood' => false,
+						),
+					),
+				),
+			),
+		);
 	}
 
 	/**
