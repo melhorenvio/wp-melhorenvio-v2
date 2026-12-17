@@ -32,12 +32,20 @@ final class DisconnectController extends RestEndpointContract {
 				'methods'             => 'DELETE',
 				'callback'            => array( $this, 'handleRequest' ),
 				'permission_callback' => array( $this, 'checkSecretPermission' ),
+				'args'                => array(
+					'truncated_key' => array(
+						'required'          => false,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
+				),
 			)
 		);
 	}
 
-	public function handleRequest(): WP_REST_Response {
-		$failedSteps = $this->disconnectService->disconnect();
+	public function handleRequest( WP_REST_Request $request ): WP_REST_Response {
+		$truncatedKey = $request->get_param( 'truncated_key' );
+		$failedSteps  = $this->disconnectService->disconnect( is_string( $truncatedKey ) ? $truncatedKey : null );
 
 		if ( $failedSteps !== array() ) {
 			return new WP_REST_Response(
