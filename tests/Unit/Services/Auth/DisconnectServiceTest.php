@@ -149,13 +149,27 @@ final class DisconnectServiceTest extends TestCase {
 		self::assertSame( array( 11 ), WC_Webhook::$deleted );
 	}
 
-	public function test_disconnect_revokes_the_api_key_sent_by_the_melhor_integrador_and_forgets_the_stored_one(): void {
+	public function test_disconnect_revokes_the_api_key_sent_by_the_melhor_integrador_when_none_is_stored(): void {
+		$this->stubCleanupExceptApiKey();
+		$wpdb = $this->fakeApiKeysTable( array( '1a2b3c4' => array( '42' ) ) );
+		$wpdb->expects( 'delete' )->with( self::API_KEYS_TABLE, array( 'key_id' => 42 ), array( '%d' ) )->andReturn( 1 );
+
+		self::assertSame( array(), $this->service->disconnect( '1a2b3c4' ) );
+		self::assertContains( self::TRUNCATED_KEY_OPTION, $this->deletedOptions );
+	}
+
+	public function test_disconnect_prefers_the_stored_truncated_key_over_a_different_one_in_the_request(): void {
 		$this->stubCleanupExceptApiKey();
 		Functions\when( 'get_option' )->alias(
 			static fn( string $option, $default = false ) => $option === self::TRUNCATED_KEY_OPTION ? 'ffffff0' : $default
 		);
-		$wpdb = $this->fakeApiKeysTable( array( '1a2b3c4' => array( '42' ) ) );
-		$wpdb->expects( 'delete' )->with( self::API_KEYS_TABLE, array( 'key_id' => 42 ), array( '%d' ) )->andReturn( 1 );
+		$wpdb = $this->fakeApiKeysTable(
+			array(
+				'ffffff0' => array( '42' ),
+				'1a2b3c4' => array( '99' ),
+			)
+		);
+		$wpdb->expects( 'delete' )->once()->with( self::API_KEYS_TABLE, array( 'key_id' => 42 ), array( '%d' ) )->andReturn( 1 );
 
 		self::assertSame( array(), $this->service->disconnect( '1a2b3c4' ) );
 		self::assertContains( self::TRUNCATED_KEY_OPTION, $this->deletedOptions );

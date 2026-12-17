@@ -82,9 +82,10 @@ final class DisconnectService {
 	}
 
 	private function revokeApiKey( ?string $truncatedKey ): void {
-		$isValid = $truncatedKey !== null && ApiKeyService::isValidTruncatedKey( $truncatedKey );
+		$stored      = $this->apiKeyService->getTruncatedKey();
+		$fromRequest = $truncatedKey !== null && ApiKeyService::isValidTruncatedKey( $truncatedKey ) ? $truncatedKey : null;
 
-		$this->apiKeyService->revoke( $isValid ? $truncatedKey : $this->apiKeyService->getTruncatedKey() );
+		$this->apiKeyService->revoke( $stored ?? $fromRequest );
 		$this->apiKeyService->deleteTruncatedKey();
 	}
 
