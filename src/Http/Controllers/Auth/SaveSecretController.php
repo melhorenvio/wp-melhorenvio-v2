@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MelhorEnvio\Http\Controllers\Auth;
 
 use MelhorEnvio\Services\Admin\PluginModeService;
+use MelhorEnvio\Services\Auth\ApiKeyService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Services\Shipping\ShippingZoneService;
@@ -18,16 +19,19 @@ final class SaveSecretController extends RestEndpointContract {
 	use ValidatesAuthentication;
 
 	private ShippingZoneService $shippingZoneSetup;
+	private ApiKeyService $apiKeyService;
 	private const ROUTE = '/secret';
 
 	public function __construct(
 		SecretService $secretManager,
 		SignatureService $signatureManager,
-		ShippingZoneService $shippingZoneSetup
+		ShippingZoneService $shippingZoneSetup,
+		ApiKeyService $apiKeyService
 	) {
-		$this->secretManager    = $secretManager;
-		$this->signatureManager = $signatureManager;
+		$this->secretManager     = $secretManager;
+		$this->signatureManager  = $signatureManager;
 		$this->shippingZoneSetup = $shippingZoneSetup;
+		$this->apiKeyService     = $apiKeyService;
 	}
 
 	public function registerRoute(): void {
@@ -39,8 +43,13 @@ final class SaveSecretController extends RestEndpointContract {
 				'callback'            => array( $this, 'handleRequest' ),
 				'permission_callback' => array( $this, 'checkSignaturePermission' ),
 				'args'                => array(
-					'secret' => array(
+					'secret'        => array(
 						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
+					'truncated_key' => array(
+						'required'          => false,
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_text_field',
 					),
@@ -64,6 +73,8 @@ final class SaveSecretController extends RestEndpointContract {
 			);
 		}
 
+		$this->saveTruncatedKey( $request->get_param( 'truncated_key' ) );
+
 		if ( PluginModeService::isIntegradorMode() ) {
 			$this->shippingZoneSetup->ensureMethodInAllZones();
 		} else {
@@ -74,6 +85,15 @@ final class SaveSecretController extends RestEndpointContract {
 			array( 'message' => 'Secret saved successfully.' ),
 			200
 		);
+	}
+
+	/**
+	 * @param mixed $truncatedKey
+	 */
+	private function saveTruncatedKey( $truncatedKey ): void {
+		if ( is_string( $truncatedKey ) && $truncatedKey !== '' ) {
+			$this->apiKeyService->setTruncatedKey( $truncatedKey );
+		}
 	}
 
 	/**

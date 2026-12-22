@@ -6,6 +6,7 @@ namespace MelhorEnvio\Tests\Unit\Http\Controllers\Auth;
 
 use Brain\Monkey\Functions;
 use MelhorEnvio\Http\Controllers\Auth\SaveSecretController;
+use MelhorEnvio\Services\Auth\ApiKeyService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
 use MelhorEnvio\Services\Shipping\ShippingZoneService;
@@ -17,9 +18,10 @@ use WP_REST_Request;
 
 final class SaveSecretControllerTest extends TestCase {
 
-	private const SECRET_OPTION      = 'melhor_envio_integrador_secret';
-	private const SIGNATURE_TRANSIENT = 'melhor_envio_integrador_signature';
-	private const VALID_SECRET       = 'base64:c2VjcmV0LWtleQ==';
+	private const SECRET_OPTION        = 'melhor_envio_integrador_secret';
+	private const TRUNCATED_KEY_OPTION = 'melhor_envio_integrador_truncated_key';
+	private const SIGNATURE_TRANSIENT  = 'melhor_envio_integrador_signature';
+	private const VALID_SECRET         = 'base64:c2VjcmV0LWtleQ==';
 
 	private SaveSecretController $controller;
 
@@ -28,7 +30,8 @@ final class SaveSecretControllerTest extends TestCase {
 		$this->controller = new SaveSecretController(
 			new SecretService(),
 			new SignatureService(),
-			new ShippingZoneService()
+			new ShippingZoneService(),
+			new ApiKeyService()
 		);
 	}
 
@@ -46,8 +49,13 @@ final class SaveSecretControllerTest extends TestCase {
 		self::assertSame( array( $this->controller, 'checkSignaturePermission' ), $args['permission_callback'] );
 		self::assertSame(
 			array(
-				'secret' => array(
+				'secret'        => array(
 					'required'          => true,
+					'type'              => 'string',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
+				'truncated_key' => array(
+					'required'          => false,
 					'type'              => 'string',
 					'sanitize_callback' => 'sanitize_text_field',
 				),
@@ -194,6 +202,57 @@ final class SaveSecretControllerTest extends TestCase {
 		self::assertSame( 200, $response->get_status() );
 	}
 
+	public function test_handle_request_saves_the_truncated_key_sent_with_the_secret(): void {
+		$this->givenMode( 'legacy' );
+		Functions\expect( 'update_option' )->once()->with( self::SECRET_OPTION, self::VALID_SECRET )->andReturn( true );
+		Functions\expect( 'update_option' )->once()->with( self::TRUNCATED_KEY_OPTION, '1a2b3c4', false )->andReturn( true );
+
+		$response = $this->controller->handleRequest( $this->requestWithSecret( self::VALID_SECRET, '1a2b3c4' ) );
+
+		self::assertSame( 200, $response->get_status() );
+	}
+
+	public function test_handle_request_keeps_the_stored_truncated_key_when_none_is_sent(): void {
+		$this->givenMode( 'legacy' );
+		Functions\expect( 'update_option' )->once()->with( self::SECRET_OPTION, self::VALID_SECRET )->andReturn( true );
+		Functions\expect( 'delete_option' )->never();
+
+		$response = $this->controller->handleRequest( $this->requestWithSecret( self::VALID_SECRET ) );
+
+		self::assertSame( 200, $response->get_status() );
+	}
+
+	/**
+	 * @dataProvider invalidTruncatedKeys
+	 *
+	 * @param mixed $truncatedKey
+	 */
+	public function test_handle_request_saves_the_secret_and_ignores_an_invalid_truncated_key( $truncatedKey ): void {
+		$this->givenMode( 'legacy' );
+		Functions\expect( 'update_option' )->once()->with( self::SECRET_OPTION, self::VALID_SECRET )->andReturn( true );
+
+		$response = $this->controller->handleRequest( $this->requestWithSecret( self::VALID_SECRET, $truncatedKey ) );
+
+		self::assertSame( 200, $response->get_status() );
+	}
+
+	public function invalidTruncatedKeys(): array {
+		return array(
+			'empty'      => array( '' ),
+			'wrong size' => array( '1a2b3c' ),
+			'not hex'    => array( 'ck_1234' ),
+			'not string' => array( 1234567 ),
+		);
+	}
+
+	public function test_handle_request_does_not_save_the_truncated_key_when_the_secret_is_rejected(): void {
+		Functions\expect( 'update_option' )->never();
+
+		$response = $this->controller->handleRequest( $this->requestWithSecret( 'base64:', '1a2b3c4' ) );
+
+		self::assertSame( 400, $response->get_status() );
+	}
+
 	private function captureRouteArgs(): array {
 		$captured = array();
 		Functions\expect( 'register_rest_route' )
@@ -221,10 +280,15 @@ final class SaveSecretControllerTest extends TestCase {
 
 	/**
 	 * @param mixed $secret
+	 * @param mixed $truncatedKey
 	 */
-	private function requestWithSecret( $secret ): WP_REST_Request {
+	private function requestWithSecret( $secret, $truncatedKey = null ): WP_REST_Request {
 		$request = new WP_REST_Request( 'POST', '/secret' );
 		$request->set_param( 'secret', $secret );
+
+		if ( $truncatedKey !== null ) {
+			$request->set_param( 'truncated_key', $truncatedKey );
+		}
 
 		return $request;
 	}

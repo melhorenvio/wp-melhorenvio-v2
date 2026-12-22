@@ -25,6 +25,7 @@ use MelhorEnvio\Http\Controllers\Order\ShipmentMetaEventController;
 use MelhorEnvio\Http\Controllers\Quotation\QuotationController;
 use MelhorEnvio\Http\Controllers\Settings\MigrateModeController;
 use MelhorEnvio\Providers\CoreServiceProvider;
+use MelhorEnvio\Services\Auth\ApiKeyService;
 use MelhorEnvio\Services\Auth\DisconnectService;
 use MelhorEnvio\Services\Auth\SecretService;
 use MelhorEnvio\Services\Auth\SignatureService;
@@ -78,6 +79,7 @@ final class CoreServiceProviderTest extends TestCase {
 			AdminMenuController::class,
 			IntegradorSettingsService::class,
 			SecretService::class,
+			ApiKeyService::class,
 			SignatureService::class,
 			SaveSecretController::class,
 			QuotationController::class,
